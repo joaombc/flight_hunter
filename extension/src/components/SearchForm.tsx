@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { inDays } from "../request";
 import type { Airport, SearchRequest } from "../types";
 
 interface Props {
@@ -57,9 +58,37 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
       <datalist id="airports">
         {airports.map((a) => <option key={a.code} value={a.code}>{a.city}, {a.country}</option>)}
       </datalist>
+      <div role="radiogroup" aria-label="When to travel" className="mb-3 flex flex-wrap gap-4 text-sm">
+        {([[false, "I have dates"], [true, "Any dates, find the cheapest"]] as const).map(([any, label]) => (
+          <label key={label} className="flex cursor-pointer items-center gap-2">
+            <input type="radio" name="when" className="accent-accent" checked={value.any_dates === any} onChange={() => set({ any_dates: any })} />
+            {label}
+          </label>
+        ))}
+      </div>
       <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4 xl:grid-cols-[1fr_1fr_1.2fr_1.2fr_1fr_1fr_auto]">
         {place("origin", "From")}
         {place("destination", "To")}
+        {value.any_dates ? (
+          <>
+            <Field label="Trip">
+              <select className="field" value={value.return_date ? "round" : "one"}
+                onChange={(e) => set({ return_date: e.target.value === "round" ? inDays(74) : null })}>
+                <option value="round">Round trip</option>
+                <option value="one">One way</option>
+              </select>
+            </Field>
+            {value.return_date ? (
+              <fieldset className="flex items-center gap-2">
+                <legend className="label">Days away, from and to</legend>
+                <input className="field" type="number" aria-label="Shortest trip in days" min={1} max={value.stay_max || 60} required
+                  value={value.stay_min || ""} onChange={(e) => set({ stay_min: e.target.valueAsNumber || 0 })} />
+                <input className="field" type="number" aria-label="Longest trip in days" min={value.stay_min || 1} max={60} required
+                  value={value.stay_max || ""} onChange={(e) => set({ stay_max: e.target.valueAsNumber || 0 })} />
+              </fieldset>
+            ) : <span className="hidden md:block" />}
+          </>
+        ) : (<>
         <Field label="Departure">
           <input className="field" type="date" min={today} value={value.departure_date} required
             onChange={(e) => set({ departure_date: e.target.value })} />
@@ -68,6 +97,7 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
           <input className="field" type="date" min={value.departure_date} value={value.return_date ?? ""}
             onChange={(e) => set({ return_date: e.target.value || null })} />
         </Field>
+        </>)}
         <Field label="Cabin">
           <select className="field" value={value.cabin} onChange={(e) => set({ cabin: e.target.value as SearchRequest["cabin"] })}>
             <option value="economy">Economy</option>
@@ -82,10 +112,10 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
       <details className="mt-3">
         <summary className="cursor-pointer text-sm text-soft">Flexibility, travellers and other options</summary>
         <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {flex("departure_days_before", "departure_days_after", "Departure flexibility")}
-          {value.return_date && flex("return_days_before", "return_days_after", "Return flexibility")}
+          {!value.any_dates && flex("departure_days_before", "departure_days_after", "Departure flexibility")}
+          {!value.any_dates && value.return_date && flex("return_days_before", "return_days_after", "Return flexibility")}
           <div className="grid grid-cols-3 gap-3">
-            {value.return_date && (
+            {!value.any_dates && value.return_date && (
               <Field label="Trip length ±">
                 <select className="field" value={value.stay_tolerance} onChange={(e) => set({ stay_tolerance: Number(e.target.value) })}>
                   {[0, 1, 2, 3, 5, 7].map((n) => <option key={n} value={n}>{n} days</option>)}
@@ -112,7 +142,7 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
             {number("infants_in_seat", "Infants, seat")}
             {number("infants_on_lap", "Infants, lap")}
           </div>
-          <div className="flex flex-col justify-end gap-2 text-sm">
+          {!value.any_dates && <div className="flex flex-col justify-end gap-2 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" className="accent-accent" checked={value.nearby_airports} onChange={(e) => set({ nearby_airports: e.target.checked })} />
               Try nearby airports
@@ -121,7 +151,7 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
               <input type="checkbox" className="accent-accent" checked={value.separate_tickets} onChange={(e) => set({ separate_tickets: e.target.checked })} />
               Try separate tickets
             </label>
-          </div>
+          </div>}
         </div>
       </details>
     </form>

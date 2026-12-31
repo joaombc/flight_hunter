@@ -34,6 +34,12 @@ Google Flights tab                    Extension page                     Local b
 6. **Rank** and pick Cheapest, Best value and Fastest.
 7. **Booking links** are fetched when you ask for them, because each lookup is billed.
 
+**Any dates** (`any_dates`) replaces steps 1 to 5. One trip length from the middle of the allowed range is priced for
+every departure day in the next 11 months (11 calendar requests on Ignav). The four cheapest windows are then priced for
+up to four other lengths, and real flights are searched for the six cheapest date pairs, at most two per month. It uses
+about 33 requests. Nearby airports and separate tickets are left for the dated search. Calendar prices without a matching
+flight are shown as not confirmed.
+
 Every stage checks the request budget. When it runs out, the hunt stops and says so.
 
 ## Price honesty

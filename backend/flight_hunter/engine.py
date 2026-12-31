@@ -9,7 +9,15 @@ from datetime import date, datetime, timedelta, timezone
 
 from .airports import Airport, airports, distance_km, ground_cost_usd, nearby, pick_hubs
 from .config import Settings
-from .dates import allowed, best_dates, departure_window, stay_lengths
+from .dates import (
+    allowed,
+    best_dates,
+    cheapest_anytime,
+    departure_window,
+    sample_stays,
+    stay_lengths,
+    year_windows,
+)
 from .fetch import Budget, BudgetExceeded, ProviderError
 from .fx import Fx
 from .models import Baseline, DatePrice, Offer, SearchReport, Trip
@@ -23,6 +31,7 @@ log = logging.getLogger(__name__)
 WORTH_IT = 0.95  # an alternative must look at least 5% cheaper before we spend requests verifying it
 SHORT_HOP_KM = 3500
 MAX_OFFERS = 80
+CHEAP_WINDOWS = 4  # how many of the cheapest departure windows get other trip lengths
 
 
 class Hunt:
@@ -61,6 +70,10 @@ class Hunt:
         if not self.providers:
             raise ProviderError("No flight source is configured. Add an API key to backend/.env")
         self.usd_rate = await self.fx.rate("USD", self.req.currency)
+        if self.req.any_dates:
+            await self._anytime()
+            self._finish()
+            return
         exact = self.req.on(self.req.departure_date, self.req.return_date)
 
         self._stage("Checking your exact dates")
@@ -88,6 +101,9 @@ class Hunt:
             self._stage("Trying separate tickets")
             await self._separate_tickets()
 
+        self._finish()
+
+    def _finish(self) -> None:
         self._publish()
         self._record_history()
         if not self.report.offers and not self.report.dates and self.report.provider_errors:
@@ -180,6 +196,37 @@ class Hunt:
             await self._together(*(scan(s) for s in rest))
         elif rest or not self.report.notices:
             self.report.notices.append("No source had prices for other dates.")
+
+    async def _anytime(self) -> None:
+        """No dates given: price the year ahead for one trip length, then try other lengths where it is cheapest."""
+        first, *others = sample_stays(self.req.stay_min, self.req.stay_max) if self.req.return_date else [None]
+        span = next((p.calendar_span for p in self.providers if p.has_calendar), 31)
+        windows = year_windows(self.today, self.req.stay_max if first else 0, span)
+        lowest: dict[tuple[date, date], float] = {}
+
+        async def scan(window: tuple[date, date], stay: int | None) -> None:
+            start, end = window
+            back = start + timedelta(days=stay) if stay is not None else None
+            prices = await self._calendar(self.req.on(start, back), start, end)
+            self.report.dates += prices
+            if prices:
+                lowest[window] = min([lowest.get(window, float("inf")), *(p.price for p in prices)])
+
+        self._stage("Looking for the cheapest months")
+        await self._together(*(scan(w, first) for w in windows))
+        self._publish()
+        if not self.report.dates:
+            self.report.notices.append("No source had prices for this route.")
+            return
+
+        if others:
+            self._stage("Trying shorter and longer trips in the cheapest months")
+            cheapest = sorted(lowest, key=lambda w: lowest[w])[:CHEAP_WINDOWS]
+            await self._together(*(scan(w, s) for w in cheapest for s in others))
+            self._publish()
+
+        self._stage("Finding real flights for the cheapest dates")
+        await self._together(*(self._verify(p) for p in cheapest_anytime(self.report.dates, limit=6)))
 
     async def _verify(self, price: DatePrice, **changes) -> None:
         self._add(await self._search_one(self.req.on(price.departure_date, price.return_date, **changes)))

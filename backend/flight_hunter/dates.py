@@ -41,3 +41,34 @@ def best_dates(prices: list[DatePrice], req: SearchRequest, limit: int) -> list[
         if (p.departure_date, p.return_date) != (req.departure_date, req.return_date):
             picked.setdefault(p.departure_date, p)
     return list(picked.values())[:limit]
+
+
+def sample_stays(shortest: int, longest: int, count: int = 5) -> list[int]:
+    """Trip lengths spread over the range, the middle one first."""
+    steps = min(count, longest - shortest + 1)
+    lengths = [shortest + round(i * (longest - shortest) / max(steps - 1, 1)) for i in range(steps)]
+    middle = lengths.pop(len(lengths) // 2)
+    return [middle, *lengths]
+
+
+def year_windows(today: date, longest_stay: int, span: int) -> list[tuple[date, date]]:
+    """Consecutive departure windows as far ahead as fares are sold, leaving room for the return."""
+    start, last = today + timedelta(days=1), today + timedelta(days=min(329, 360 - longest_stay))
+    windows = []
+    while start <= last:
+        end = min(start + timedelta(days=span - 1), last)
+        windows.append((start, end))
+        start = end + timedelta(days=1)
+    return windows
+
+
+def cheapest_anytime(prices: list[DatePrice], limit: int, per_month: int = 2) -> list[DatePrice]:
+    """Cheapest date pairs, with a few per month so that one cheap week does not fill the list."""
+    picked: dict[date, DatePrice] = {}
+    months: dict[str, int] = {}
+    for p in sorted(prices, key=lambda p: (p.price, p.departure_date)):
+        month = f"{p.departure_date:%Y-%m}"
+        if p.departure_date not in picked and months.get(month, 0) < per_month:
+            picked[p.departure_date] = p
+            months[month] = months.get(month, 0) + 1
+    return list(picked.values())[:limit]

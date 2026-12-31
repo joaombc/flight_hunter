@@ -52,6 +52,9 @@ class SearchRequest(Trip):
     return_days_before: int = Field(14, ge=0, le=14)
     return_days_after: int = Field(14, ge=0, le=14)
     stay_tolerance: int = Field(3, ge=0, le=7, description="How many days longer or shorter the trip may be")
+    any_dates: bool = Field(False, description="Ignore the dates and look for the cheapest ones in the year ahead")
+    stay_min: int = Field(7, ge=1, le=60, description="Shortest trip in days, with any_dates")
+    stay_max: int = Field(30, ge=1, le=60, description="Longest trip in days, with any_dates")
     nearby_airports: bool = True
     separate_tickets: bool = True
     reference_price: float | None = Field(None, gt=0, description="Price seen on Google Flights")
@@ -61,7 +64,9 @@ class SearchRequest(Trip):
     def check(self):
         if self.origin == self.destination:
             raise ValueError("Origin and destination must differ")
-        if self.return_date and self.return_date < self.departure_date:
+        if self.any_dates and self.stay_min > self.stay_max:
+            raise ValueError("The shortest trip is longer than the longest one")
+        if not self.any_dates and self.return_date and self.return_date < self.departure_date:
             raise ValueError("Return date is before departure date")
         if self.infants_on_lap > self.adults:
             raise ValueError("Each lap infant needs an adult")

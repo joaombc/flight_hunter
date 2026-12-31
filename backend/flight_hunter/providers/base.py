@@ -15,6 +15,7 @@ class Provider:
     env_var: str
     has_offers = False
     has_calendar = False
+    calendar_span = 31  # departure days one calendar request covers
 
     def __init__(self, fetcher: Fetcher):
         self.fetcher = fetcher

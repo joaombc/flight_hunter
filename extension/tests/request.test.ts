@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { duration, money, SORTS } from "../src/format";
+import { cheapestByMonth, isConfirmed } from "../src/components/MonthPrices";
 import { foundInHash, initialRequest, prepare } from "../src/request";
-import type { Offer } from "../src/types";
+import type { DatePrice, Offer } from "../src/types";
 
 const found = {
   origin: "BSB", destination: "HKG", departure_date: "2027-03-10", return_date: "2027-03-24",
@@ -18,6 +19,31 @@ test("the Google Flights price is dropped when the trip changes, but not when fl
   const airports = [{ code: "BSB", city: "Brasilia", country: "BR" }];
   expect(prepare({ ...first, stay_tolerance: 1 }, first, airports)).toMatchObject({ reference_price: 7276, market: "BR" });
   expect(prepare({ ...first, departure_date: "2027-03-11" }, first, airports).reference_price).toBeNull();
+});
+
+test("a route without dates starts in any-dates mode, which never compares with a page price", () => {
+  expect(initialRequest({ origin: "BSB", destination: "HKG" }).any_dates).toBe(true);
+  expect(initialRequest({}).any_dates).toBe(false);
+  const first = initialRequest(found);
+  expect(first.any_dates).toBe(false);
+  const sent = prepare({ ...first, any_dates: true, departure_date: "" }, first, []);
+  expect(sent.reference_price).toBeNull();
+  expect(sent.departure_date).toMatch(/^\d{4}-\d\d-\d\d$/);
+});
+
+test("the cheapest fare of each month, in date order", () => {
+  const fare = (departure_date: string, price: number) => ({ departure_date, price }) as DatePrice;
+  const months = cheapestByMonth([fare("2027-05-02", 300), fare("2027-04-09", 500), fare("2027-04-20", 400)]);
+  expect(months.map((m) => m.price)).toEqual([400, 300]);
+});
+
+test("a calendar price is confirmed only by a flight on the same days at that price", () => {
+  const fare = { departure_date: "2027-08-22", return_date: "2027-09-15", price: 7271 } as DatePrice;
+  const flight = (price: number, back: string) =>
+    ({ price, legs: ["2027-08-22", back].map((d) => ({ segments: [{ departs_at: `${d}T10:00:00` }] })) }) as Offer;
+  expect(isConfirmed(fare, [flight(8755, "2027-09-15")])).toBe(false);
+  expect(isConfirmed(fare, [flight(7271, "2027-09-16")])).toBe(false);
+  expect(isConfirmed(fare, [flight(7271, "2027-09-15")])).toBe(true);
 });
 
 test("one way stays one way", () => {

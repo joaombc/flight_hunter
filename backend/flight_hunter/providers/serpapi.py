@@ -23,6 +23,7 @@ class SerpApi(Provider):
     env_var = "SERPAPI_API_KEY"
     has_offers = True
     has_calendar = True
+    calendar_span = 200
 
     async def _get(self, params: dict, budget: Budget) -> Fetched:
         got = await self.fetcher.json(

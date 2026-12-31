@@ -37,7 +37,8 @@ npm run build
 
 Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select `extension/dist`.
 
-**4. Search.** Open Google Flights, search for a trip and press **Find Better Flights**. The toolbar icon opens an empty form.
+**4. Search.** Open Google Flights, search for a trip and press **Find Better Flights**. The toolbar icon opens an empty form. With no dates in mind, choose **Any dates, find the cheapest**: only the
+route is needed, and the next 11 months are compared.
 
 ## What it does
 

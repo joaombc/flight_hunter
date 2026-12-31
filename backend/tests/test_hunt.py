@@ -125,3 +125,27 @@ async def test_no_key_and_bad_key_are_explained(make_fetcher, storage, settings)
 
     report = await hunt(make_fetcher, storage, settings, rejected)
     assert report.status == "failed" and "key rejected" in report.stage and not report.offers
+
+
+async def test_any_dates_finds_the_cheapest_pair_of_the_year(make_fetcher, storage, settings):
+    def price(o, d, dep, ret):
+        if dep == date(2027, 8, 17):
+            return 500 if (ret - dep).days == 24 else 700
+        return 1200
+
+    fake = FakeIgnav(price)
+    # The dates in the request, even impossible ones, must not matter.
+    report = await hunt(make_fetcher, storage, settings, fake, any_dates=True, return_date="2027-01-05")
+    assert report.status == "done" and report.baseline is None
+    best = report.offers[0]
+    assert best.price == 500 and best.savings is None and best.id == report.highlights.cheapest
+    assert best.legs[0].segments[0].departs_at.date() == date(2027, 8, 17)
+    assert best.legs[1].segments[0].departs_at.date() == date(2027, 9, 10)
+    assert fake.count("cheapest-dates") == 11 + 4 * 4 and len(fake.calls) <= 33
+
+
+async def test_any_dates_one_way(make_fetcher, storage, settings):
+    fake = FakeIgnav(lambda o, d, dep, ret: 90 if dep == date(2027, 10, 2) else 400)
+    report = await hunt(make_fetcher, storage, settings, fake, any_dates=True, return_date=None)
+    assert report.offers[0].price == 90 and len(report.offers[0].legs) == 1
+    assert fake.count("cheapest-dates") == 11

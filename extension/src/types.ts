@@ -21,6 +21,9 @@ export interface SearchRequest {
   return_days_before: number;
   return_days_after: number;
   stay_tolerance: number;
+  any_dates: boolean;
+  stay_min: number;
+  stay_max: number;
   nearby_airports: boolean;
   separate_tickets: boolean;
   reference_price: number | null;

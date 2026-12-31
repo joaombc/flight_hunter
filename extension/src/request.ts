@@ -1,7 +1,7 @@
 import type { FoundSearch } from "./google/types";
 import type { Airport, SearchRequest } from "./types";
 
-const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+export const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 export function initialRequest(found: FoundSearch): SearchRequest {
   return {
@@ -15,13 +15,16 @@ export function initialRequest(found: FoundSearch): SearchRequest {
     infants_on_lap: found.infants_on_lap ?? 0,
     cabin: found.cabin ?? "economy",
     max_stops: found.max_stops ?? null,
-    currency: found.reference_currency ?? "USD",
+    currency: found.reference_currency ?? (navigator.language === "pt-BR" ? "BRL" : "USD"),
     market: "US",
     departure_days_before: 14,
     departure_days_after: 14,
     return_days_before: 14,
     return_days_after: 14,
     stay_tolerance: 3,
+    any_dates: Boolean(found.origin && found.destination && !found.departure_date),
+    stay_min: 7,
+    stay_max: 30,
     nearby_airports: true,
     separate_tickets: true,
     reference_price: found.reference_price ?? null,
@@ -50,6 +53,8 @@ export function prepare(request: SearchRequest, asFound: SearchRequest, airports
   return {
     ...request,
     market: airports.find((a) => a.code === request.origin)?.country ?? "US",
-    ...(!sameTrip && { reference_price: null, reference_currency: null }),
+    // Hidden in the form when any date will do, so an emptied field must not block the search.
+    ...(request.any_dates && { departure_date: request.departure_date || inDays(60) }),
+    ...((!sameTrip || request.any_dates) && { reference_price: null, reference_currency: null }),
   };
 }

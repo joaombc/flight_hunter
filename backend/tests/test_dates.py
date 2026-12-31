@@ -3,7 +3,15 @@ from datetime import date, datetime, timezone
 import pytest
 from pydantic import ValidationError
 
-from flight_hunter.dates import allowed, best_dates, departure_window, stay_lengths
+from flight_hunter.dates import (
+    allowed,
+    best_dates,
+    cheapest_anytime,
+    departure_window,
+    sample_stays,
+    stay_lengths,
+    year_windows,
+)
 from flight_hunter.models import DatePrice, SearchRequest
 
 
@@ -57,6 +65,26 @@ def test_best_dates_skips_requested_pair_and_repeated_departures():
     assert [p.price for p in best_dates(prices, req(), 5)] == [500, 600]
 
 
+def test_sampled_stays_cover_the_range_middle_first():
+    assert sample_stays(7, 30) == [19, 7, 13, 24, 30]
+    assert sample_stays(5, 6) == [6, 5]
+    assert sample_stays(10, 10) == [10]
+
+
+def test_year_windows_are_contiguous_and_leave_room_for_the_return():
+    windows = year_windows(date(2027, 1, 1), 30, 31)
+    assert windows[0] == (date(2027, 1, 2), date(2027, 2, 1)) and len(windows) == 11
+    assert all((b[0] - a[1]).days == 1 for a, b in zip(windows, windows[1:], strict=False))
+    assert windows[-1][1] == date(2027, 11, 26)
+    assert (year_windows(date(2027, 1, 1), 60, 31)[-1][1] - date(2027, 1, 1)).days == 300
+
+
+def test_cheapest_anytime_spreads_over_months():
+    prices = [price(f"2027-04-{d:02d}", "2027-05-20", 100 + d) for d in range(1, 9)]
+    prices.append(price("2027-09-01", "2027-09-20", 300))
+    assert [p.price for p in cheapest_anytime(prices, 5)] == [101, 102, 300]
+
+
 @pytest.mark.parametrize(
     "bad",
     [
@@ -64,6 +92,7 @@ def test_best_dates_skips_requested_pair_and_repeated_departures():
         {"return_date": "2027-03-01"},
         {"origin": "BRASILIA"},
         {"infants_on_lap": 2},
+        {"any_dates": True, "stay_min": 20, "stay_max": 10},
         {"adults": 9, "children": 1},
     ],
 )

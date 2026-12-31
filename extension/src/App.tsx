@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackendOffline, getAirports, getProviders, getSearch, startSearch } from "./api";
 import { CATEGORIES, Highlights } from "./components/Highlights";
+import { MonthPrices } from "./components/MonthPrices";
 import { OfferCard } from "./components/OfferCard";
 import { PriceMatrix } from "./components/PriceMatrix";
 import { SearchForm } from "./components/SearchForm";
@@ -84,6 +85,10 @@ export function App() {
     setLimit((n) => Math.max(n, offers.findIndex((o) => o.id === id) + 1));
     requestAnimationFrame(() => document.getElementById(`offer-${id}`)?.scrollIntoView({ block: "center" }));
   };
+  const useDates = (departure_date: string, return_date: string | null) => {
+    setForm({ ...form, any_dates: false, departure_date, return_date });
+    scrollTo({ top: 0 });
+  };
   const ready = providers?.some((p) => p.configured);
 
   return (
@@ -95,7 +100,7 @@ export function App() {
 
       {offline && <BackendHelp onRetry={connect} />}
       <SearchForm value={form} airports={airports} busy={busy || !ready} onChange={setForm} onSubmit={search} />
-      {form.reference_price && form.reference_currency && (
+      {!form.any_dates && form.reference_price && form.reference_currency && (
         <p className="text-sm text-soft">Google Flights showed {money(form.reference_price, form.reference_currency)} for this trip.</p>
       )}
       {providers && !offline && <Sources providers={providers} />}
@@ -109,9 +114,9 @@ export function App() {
       {report && (
         <>
           <Highlights report={report} onOpen={openOffer} />
-          {report.dates.length > 0 && (
-            <PriceMatrix dates={report.dates} request={report.request}
-              onPick={(departure_date, return_date) => { setForm({ ...form, departure_date, return_date }); scrollTo({ top: 0 }); }} />
+          {report.dates.length > 0 && (report.request.any_dates
+            ? <MonthPrices dates={report.dates} offers={report.offers} request={report.request} onPick={useDates} />
+            : <PriceMatrix dates={report.dates} request={report.request} onPick={useDates} />
           )}
           {offers.length > 0 && (
             <section>
