@@ -1,0 +1,253 @@
+"""The one data structure every provider is mapped to."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, computed_field, model_validator
+
+Iata = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+Currency = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+Cabin = Literal["economy", "premium_economy", "business", "first"]
+Freshness = Literal["live", "cached"]
+Ticketing = Literal["single", "separate", "unknown"]
+
+
+class Trip(BaseModel):
+    """One route on exact dates: what a provider is asked for."""
+
+    origin: Iata
+    destination: Iata
+    departure_date: date
+    return_date: date | None = None
+    adults: int = Field(1, ge=1, le=9)
+    children: int = Field(0, ge=0, le=8)
+    infants_in_seat: int = Field(0, ge=0, le=8)
+    infants_on_lap: int = Field(0, ge=0, le=8)
+    cabin: Cabin = "economy"
+    max_stops: int | None = Field(None, ge=0, le=2)
+    currency: Currency = "USD"
+    market: Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{2}$")] = "US"
+
+    @property
+    def travellers(self) -> int:
+        return self.adults + self.children + self.infants_in_seat + self.infants_on_lap
+
+    @property
+    def stay_days(self) -> int | None:
+        return (self.return_date - self.departure_date).days if self.return_date else None
+
+    def on(self, departure: date, return_date: date | None, **changes) -> Trip:
+        fields = {name: getattr(self, name) for name in Trip.model_fields}
+        return Trip(**{**fields, "departure_date": departure, "return_date": return_date, **changes})
+
+
+class SearchRequest(Trip):
+    """A hunt: the trip the user wants plus how far we may stray from it."""
+
+    departure_days_before: int = Field(14, ge=0, le=14)
+    departure_days_after: int = Field(14, ge=0, le=14)
+    return_days_before: int = Field(14, ge=0, le=14)
+    return_days_after: int = Field(14, ge=0, le=14)
+    stay_tolerance: int = Field(3, ge=0, le=7, description="How many days longer or shorter the trip may be")
+    any_dates: bool = Field(False, description="Ignore the dates and look for the cheapest ones in the year ahead")
+    stay_min: int = Field(7, ge=1, le=60, description="Shortest trip in days, with any_dates")
+    stay_max: int = Field(30, ge=1, le=60, description="Longest trip in days, with any_dates")
+    nearby_airports: bool = True
+    separate_tickets: bool = True
+    reference_price: float | None = Field(None, gt=0, description="Price seen on Google Flights")
+    reference_currency: Currency | None = None
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.origin == self.destination:
+            raise ValueError("Origin and destination must differ")
+        if self.any_dates and self.stay_min > self.stay_max:
+            raise ValueError("The shortest trip is longer than the longest one")
+        if not self.any_dates and self.return_date and self.return_date < self.departure_date:
+            raise ValueError("Return date is before departure date")
+        if self.infants_on_lap > self.adults:
+            raise ValueError("Each lap infant needs an adult")
+        if self.travellers > 9:
+            raise ValueError("At most 9 travellers")
+        return self
+
+
+class Segment(BaseModel):
+    origin: str
+    destination: str
+    departs_at: datetime  # local time at the airport, without offset
+    arrives_at: datetime
+    duration_minutes: int | None = None
+    carrier_code: str | None = None
+    carrier_name: str | None = None
+    flight_number: str | None = None
+    operated_by: str | None = None
+    logo_url: str | None = None
+
+
+class Layover(BaseModel):
+    airport: str
+    minutes: int
+    self_transfer: bool = False
+    changes_airport: bool = False
+
+
+class Leg(BaseModel):
+    segments: list[Segment] = Field(min_length=1)
+    duration_minutes: int
+    self_transfer_after: list[int] = Field(default_factory=list, description="Segment indexes ending a ticket")
+
+    @computed_field
+    @property
+    def stops(self) -> int:
+        return len(self.segments) - 1
+
+    @computed_field
+    @property
+    def layovers(self) -> list[Layover]:
+        # Both times are local to the same city, so subtracting them is safe.
+        return [
+            Layover(
+                airport=a.destination,
+                minutes=int((b.departs_at - a.arrives_at).total_seconds() // 60),
+                self_transfer=i in self.self_transfer_after,
+                changes_airport=a.destination != b.origin,
+            )
+            for i, (a, b) in enumerate(zip(self.segments, self.segments[1:], strict=False))
+        ]
+
+
+class Baggage(BaseModel):
+    """Pieces as reported by the source. None means it did not say."""
+
+    carry_on: int | None = None
+    checked: int | None = None
+
+
+class Ticket(BaseModel):
+    """One purchase. Separate-ticket itineraries have more than one."""
+
+    source: str
+    route: str
+    price: float
+    booking_ref: dict = Field(default_factory=dict, exclude=True)
+
+
+class Offer(BaseModel):
+    legs: list[Leg] = Field(min_length=1, max_length=2)
+    price: float  # whole party, in `currency`
+    currency: str
+    travellers: int
+    original_price: float
+    original_currency: str
+    source: str
+    checked_at: datetime
+    freshness: Freshness
+    verified: bool
+    ticketing: Ticketing
+    baggage: Baggage = Field(default_factory=Baggage)
+    expires_at: datetime | None = None
+    tickets: list[Ticket] = Field(default_factory=list)
+    ground_cost: float = 0
+    ground_note: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    also_seen: list[dict] = Field(default_factory=list)
+    savings: float | None = None
+    value_score: float | None = None
+
+    @computed_field
+    @property
+    def id(self) -> str:
+        raw = f"{self.source}|{self.flight_key}|{self.price}|{self.ticketing}"
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+    @property
+    def flight_key(self) -> str:
+        return "/".join(
+            ",".join(
+                f"{s.carrier_code or s.carrier_name}{s.flight_number}@{s.origin}{s.departs_at:%Y%m%d%H%M}"
+                for s in leg.segments
+            )
+            for leg in self.legs
+        )
+
+    @computed_field
+    @property
+    def converted(self) -> bool:
+        return self.currency != self.original_currency
+
+    @computed_field
+    @property
+    def price_per_traveller(self) -> float:
+        return round(self.price / self.travellers, 2)
+
+    @computed_field
+    @property
+    def total_cost(self) -> float:
+        """Fare plus our ground transport estimate: the number offers are compared on."""
+        return round(self.price + self.ground_cost, 2)
+
+    @computed_field
+    @property
+    def duration_minutes(self) -> int:
+        return sum(leg.duration_minutes for leg in self.legs)
+
+    @computed_field
+    @property
+    def stops(self) -> int:
+        return sum(leg.stops for leg in self.legs)
+
+    @property
+    def carriers(self) -> list[str]:
+        return list(dict.fromkeys(s.carrier_code for leg in self.legs for s in leg.segments if s.carrier_code))
+
+
+class DatePrice(BaseModel):
+    departure_date: date
+    return_date: date | None = None
+    price: float
+    currency: str
+    source: str
+    freshness: Freshness
+    checked_at: datetime
+
+
+class BookingLink(BaseModel):
+    seller: str
+    kind: Literal["airline", "agency", "search_page", "airline_home"]
+    url: str
+    price: float | None = None
+    currency: str | None = None
+    covers: str = "whole trip"
+    exact_flight: bool = False
+    note: str | None = None
+
+
+class Highlights(BaseModel):
+    cheapest: str | None = None
+    best_value: str | None = None
+    fastest: str | None = None
+
+
+class Baseline(BaseModel):
+    price: float
+    currency: str
+    origin: Literal["google_flights_page", "search"]
+    source: str
+
+
+class SearchReport(BaseModel):
+    id: str
+    request: SearchRequest
+    status: Literal["running", "done", "failed"] = "running"
+    stage: str = "Starting"
+    baseline: Baseline | None = None
+    offers: list[Offer] = Field(default_factory=list)
+    dates: list[DatePrice] = Field(default_factory=list)
+    highlights: Highlights = Field(default_factory=Highlights)
+    notices: list[str] = Field(default_factory=list)
+    provider_errors: dict[str, str] = Field(default_factory=dict)
+    requests_used: dict[str, int] = Field(default_factory=dict)
