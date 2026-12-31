@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from flight_hunter.airports import airports, ground_cost_usd, nearby, pick_hubs
-from flight_hunter.models import Leg, Offer, Segment, Ticket
+from flight_hunter.models import Leg, Offer, SearchRequest, Segment, Ticket
 from flight_hunter.ranking import highlights, merge, value_score
 from flight_hunter.split import join, warnings_for
 
@@ -40,10 +40,18 @@ def test_total_cost_includes_ground_and_price_per_traveller_does_not():
     assert o.price_per_traveller == 300
 
 
+WEIGHTS = SearchRequest(origin="BSB", destination="HKG", departure_date="2027-03-10")
+
+
+def test_value_score_uses_the_users_weights():
+    o = offer(1000, direct())
+    assert value_score(o, 1, WEIGHTS.model_copy(update={"value_of_hour": 50})) == 1000 + 50 * 10
+
+
 def test_value_score_formula():
     o = offer(1000, direct(minutes=600))
-    assert value_score(o, usd_rate=1) == 1000 + 12 * 10
-    assert value_score(o, usd_rate=5) == 1000 + 12 * 10 * 5
+    assert value_score(o, 1, WEIGHTS) == 1000 + 12 * 10
+    assert value_score(o, 5, WEIGHTS) == 1000 + 12 * 10 * 5
 
 
 def test_merge_keeps_cheapest_and_remembers_other_sources():
@@ -61,7 +69,7 @@ def test_cheapest_prefers_verified_fares():
     verified = offer(800, direct(number="2"))
     fast = offer(2000, direct(minutes=300, number="3"))
     for o in (unverified, verified, fast):
-        o.value_score = value_score(o, 1)
+        o.value_score = value_score(o, 1, WEIGHTS)
     picks = highlights([unverified, verified, fast])
     assert picks.cheapest == verified.id
     assert picks.best_value == unverified.id

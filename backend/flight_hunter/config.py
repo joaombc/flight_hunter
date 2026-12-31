@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     max_requests_per_month: int = 2000
     serpapi_max_requests_per_month: int = 240
 
+    max_tracking_requests_per_month: int = 200
+
     cache_ttl_seconds: int = 1800
     database_path: str = "flight_hunter.db"
 

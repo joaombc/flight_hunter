@@ -1,14 +1,14 @@
-import type { Airport, BookingLink, ProviderStatus, SearchReport, SearchRequest } from "./types";
+import type { Airport, Alert, BookingLink, MarketPrice, PricePoint, ProviderStatus, SavedSearch, SearchReport, SearchRequest } from "./types";
 
 const BASE = "http://127.0.0.1:8000/api";
 
 export class BackendOffline extends Error {}
 
-async function call<T>(path: string, body?: object): Promise<T> {
+async function call<T>(path: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
   let response: Response;
   try {
     response = await fetch(BASE + path, {
-      method: body ? "POST" : "GET",
+      method,
       ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
   } catch {
@@ -32,3 +32,17 @@ export const startSearch = (request: SearchRequest) => call<SearchReport>("/sear
 export const getSearch = (id: string) => call<SearchReport>(`/searches/${id}`);
 export const getBooking = (id: string, offer: string) =>
   call<{ links: BookingLink[]; problems: string[] }>(`/searches/${id}/offers/${offer}/booking`, {});
+export const compareMarkets = (id: string, offer: string) =>
+  call<{ markets: MarketPrice[]; problems: string[] }>(`/searches/${id}/offers/${offer}/markets`, {});
+export const getHistory = (r: SearchRequest) =>
+  call<PricePoint[]>("/history?" + new URLSearchParams({
+    origin: r.origin, destination: r.destination, currency: r.currency, cabin: r.cabin,
+    travellers: String(r.adults + r.children + r.infants_in_seat + r.infants_on_lap), one_way: String(!r.return_date),
+  }));
+export const getSaved = () => call<SavedSearch[]>("/saved");
+export const saveSearch = (request: SearchRequest) => call<SavedSearch>("/saved", { request });
+export const changeSaved = (id: number, target_price: number | null, watch: boolean) =>
+  call<SavedSearch>(`/saved/${id}`, { target_price, watch }, "PATCH");
+export const checkSaved = (id: number) => call<SavedSearch>(`/saved/${id}/check`, {});
+export const deleteSaved = (id: number) => call<null>(`/saved/${id}`, undefined, "DELETE");
+export const getAlerts = () => call<Alert[]>("/alerts");

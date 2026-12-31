@@ -57,6 +57,10 @@ class SearchRequest(Trip):
     stay_max: int = Field(30, ge=1, le=60, description="Longest trip in days, with any_dates")
     nearby_airports: bool = True
     separate_tickets: bool = True
+    # What "Best value" charges for inconvenience, per traveller, in US dollars
+    value_of_hour: float = Field(12, ge=0, le=1000)
+    cost_per_stop: float = Field(25, ge=0, le=1000)
+    self_transfer_risk: float = Field(120, ge=0, le=5000)
     reference_price: float | None = Field(None, gt=0, description="Price seen on Google Flights")
     reference_currency: Currency | None = None
 
@@ -224,6 +228,48 @@ class BookingLink(BaseModel):
     covers: str = "whole trip"
     exact_flight: bool = False
     note: str | None = None
+
+
+class MarketPrice(BaseModel):
+    """What the same flights cost when bought in one country. No price means they were not offered there."""
+
+    market: str
+    price: float | None = None
+    currency: str | None = None
+    original_price: float | None = None
+    original_currency: str | None = None
+    offer_id: str | None = None
+
+
+class SavedInput(BaseModel):
+    request: SearchRequest
+    target_price: float | None = Field(None, gt=0)
+    watch: bool = False
+
+
+class SavedChange(BaseModel):
+    target_price: float | None = Field(None, gt=0)
+    watch: bool
+
+
+class SavedSearch(SavedInput):
+    id: int
+    price: float | None = None
+    currency: str | None = None
+    departure_date: date | None = None
+    return_date: date | None = None
+    confirmed: bool = False
+    checked_at: datetime | None = None
+    problem: str | None = None
+
+
+class Alert(BaseModel):
+    id: int
+    saved_id: int
+    kind: Literal["target", "drop", "date"]
+    message: str
+    price: float
+    created_at: datetime
 
 
 class Highlights(BaseModel):

@@ -34,10 +34,18 @@ def allowed(req: SearchRequest, departure: date, return_date: date | None) -> bo
     return req.return_date - before <= return_date <= req.return_date + after
 
 
-def best_dates(prices: list[DatePrice], req: SearchRequest, limit: int) -> list[DatePrice]:
+Past = dict[tuple[date, date | None], float]  # lowest price ever seen per date pair
+
+
+def _past(past: Past | None, p: DatePrice) -> float:
+    """Orders equal prices: dates that have been cheap before come first."""
+    return (past or {}).get((p.departure_date, p.return_date), float("inf"))
+
+
+def best_dates(prices: list[DatePrice], req: SearchRequest, limit: int, past: Past | None = None) -> list[DatePrice]:
     """Cheapest date pairs with different departure days, leaving out the requested dates."""
     picked: dict[date, DatePrice] = {}
-    for p in sorted(prices, key=lambda p: (p.price, abs((p.departure_date - req.departure_date).days))):
+    for p in sorted(prices, key=lambda p: (p.price, _past(past, p), abs((p.departure_date - req.departure_date).days))):
         if (p.departure_date, p.return_date) != (req.departure_date, req.return_date):
             picked.setdefault(p.departure_date, p)
     return list(picked.values())[:limit]
@@ -62,11 +70,13 @@ def year_windows(today: date, longest_stay: int, span: int) -> list[tuple[date, 
     return windows
 
 
-def cheapest_anytime(prices: list[DatePrice], limit: int, per_month: int = 2) -> list[DatePrice]:
+def cheapest_anytime(
+    prices: list[DatePrice], limit: int, per_month: int = 2, past: Past | None = None
+) -> list[DatePrice]:
     """Cheapest date pairs, with a few per month so that one cheap week does not fill the list."""
     picked: dict[date, DatePrice] = {}
     months: dict[str, int] = {}
-    for p in sorted(prices, key=lambda p: (p.price, p.departure_date)):
+    for p in sorted(prices, key=lambda p: (p.price, _past(past, p), p.departure_date)):
         month = f"{p.departure_date:%Y-%m}"
         if p.departure_date not in picked and months.get(month, 0) < per_month:
             picked[p.departure_date] = p
