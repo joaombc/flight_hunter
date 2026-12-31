@@ -65,6 +65,9 @@ class Hunt:
 
         self._stage("Checking your exact dates")
         self._add(await self._search_all(exact))
+        if exact.max_stops is None:
+            # Sources return incomplete lists: a stop limit surfaces cheaper fares the open search left out.
+            self._add(await self._search_one(self.req.on(exact.departure_date, exact.return_date, max_stops=2)))
         await self._set_baseline()
         self._publish()
 

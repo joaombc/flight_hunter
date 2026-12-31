@@ -121,7 +121,7 @@ export function App() {
                   {report.baseline && (
                     <p className="text-sm text-soft">
                       Compared with {money(report.baseline.price, report.baseline.currency)},{" "}
-                      {report.baseline.origin === "google_flights_page" ? "the lowest fare Google Flights showed" : `the lowest fare found for your exact dates (${report.baseline.source})`}
+                      {report.baseline.origin === "google_flights_page" ? "the lowest fare Google Flights showed" : `the lowest fare found for your exact dates (${report.baseline.source}). Google Flights may show a lower one`}
                     </p>
                   )}
                 </div>

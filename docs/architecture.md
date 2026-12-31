@@ -24,7 +24,8 @@ Google Flights tab                    Extension page                     Local b
 
 ## How a hunt runs
 
-1. **Baseline**: exact airports and dates, on every provider that returns full itineraries.
+1. **Baseline**: exact airports and dates, on every provider that returns full itineraries. Asked twice, without and
+   with a two-stop limit, because sources return incomplete lists and the limit surfaces cheaper fares.
 2. **Date matrix**: one calendar request per trip length.
 3. **Verify dates**: real itinerary searches for the cheapest date pairs. A calendar price alone is never listed as a result.
 4. **Alternative airports**: calendars for nearby airports. Estimated ground transport is added before comparing.

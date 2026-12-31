@@ -36,7 +36,14 @@ async def test_finds_cheaper_dates_with_few_requests(make_fetcher, storage, sett
     assert best.legs[0].segments[0].departs_at.date() == cheap[0]
     assert fake.count("cheapest-dates") == 7, "one request per trip length covers the whole window"
     assert len(report.dates) > 150
-    assert report.requests_used["ignav"] == len(fake.calls) <= 12
+    assert report.requests_used["ignav"] == len(fake.calls) <= 13
+
+
+async def test_exact_dates_are_also_searched_with_a_stop_limit(make_fetcher, storage, settings):
+    """Seen live on BSB-HKG: the open search missed a cheaper fare that a two-stop limit returned."""
+    fake = FakeIgnav(lambda *a: 9226 if "max_stops" not in fake.calls[-1][1] else 8900)
+    report = await hunt(make_fetcher, storage, settings, fake)
+    assert report.baseline.price == 8900 and report.offers[0].savings == 0
 
 
 async def test_page_price_is_the_baseline_and_is_converted(make_fetcher, storage, settings):
