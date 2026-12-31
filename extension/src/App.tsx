@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackendOffline, getAirports, getProviders, getSearch, startSearch } from "./api";
+import { BackendOffline, getAirports, getProviders, getSaved, getSearch, startSearch } from "./api";
 import { CATEGORIES, Highlights } from "./components/Highlights";
+import { HistoryChart } from "./components/HistoryChart";
 import { MonthPrices } from "./components/MonthPrices";
 import { OfferCard } from "./components/OfferCard";
 import { PriceMatrix } from "./components/PriceMatrix";
+import { SavedSearches } from "./components/SavedSearches";
 import { SearchForm } from "./components/SearchForm";
 import { BackendHelp, Sources } from "./components/Setup";
 import { money, SORTS, type Sort } from "./format";
-import { foundInHash, initialRequest, prepare } from "./request";
+import { foundInHash, initialRequest, loadWeights, prepare, saveWeights } from "./request";
 import type { Airport, ProviderStatus, SearchReport, SearchRequest } from "./types";
 
 const PAGE = 20;
@@ -55,6 +57,11 @@ export function App() {
   useEffect(() => {
     void connect();
   }, [connect]);
+  useEffect(() => {
+    // Opened from a price alert.
+    const { saved } = foundInHash(location.hash);
+    if (saved) getSaved().then((all) => all.filter((s) => s.id === saved).forEach((s) => setForm({ ...s.request, ...loadWeights() })), () => {});
+  }, []);
 
   const search = async () => {
     const mine = ++run.current;
@@ -62,6 +69,7 @@ export function App() {
     setError(null);
     setReport(null);
     setLimit(PAGE);
+    saveWeights(form);
     try {
       let next = await startSearch(prepare(form, asFound, airports));
       while (mine === run.current) {
@@ -103,6 +111,10 @@ export function App() {
       {!form.any_dates && form.reference_price && form.reference_currency && (
         <p className="text-sm text-soft">Google Flights showed {money(form.reference_price, form.reference_currency)} for this trip.</p>
       )}
+      {providers && !offline && (
+        <SavedSearches current={prepare(form, asFound, airports)}
+          onOpen={(request) => { setForm({ ...request, ...loadWeights() }); scrollTo({ top: 0 }); }} />
+      )}
       {providers && !offline && <Sources providers={providers} />}
 
       <div aria-live="polite">
@@ -118,6 +130,7 @@ export function App() {
             ? <MonthPrices dates={report.dates} offers={report.offers} request={report.request} onPick={useDates} />
             : <PriceMatrix dates={report.dates} request={report.request} onPick={useDates} />
           )}
+          {report.status === "done" && <HistoryChart request={report.request} />}
           {offers.length > 0 && (
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

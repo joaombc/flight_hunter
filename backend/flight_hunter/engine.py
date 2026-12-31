@@ -89,7 +89,9 @@ class Hunt:
         self._publish()
 
         self._stage("Checking the cheapest dates")
-        await self._together(*(self._verify(p) for p in best_dates(self.report.dates, self.req, limit=4)))
+        await self._together(
+            *(self._verify(p) for p in best_dates(self.report.dates, self.req, limit=4, past=self._past()))
+        )
         self._publish()
 
         if self.req.nearby_airports:
@@ -226,7 +228,47 @@ class Hunt:
             self._publish()
 
         self._stage("Finding real flights for the cheapest dates")
-        await self._together(*(self._verify(p) for p in cheapest_anytime(self.report.dates, limit=6)))
+        await self._together(*(self._verify(p) for p in cheapest_anytime(self.report.dates, 6, past=self._past())))
+
+    def _past(self) -> dict:
+        r = self.req
+        return self.storage.past_lows(r.origin, r.destination, r.cabin, r.travellers, r.currency)
+
+    async def quick_prices(self) -> list[DatePrice]:
+        """Calendar prices for one trip length only. Used by automatic checks, which must stay cheap."""
+        stay = self.req.stay_days
+        windows = [departure_window(self.req, self.today)]
+        if self.req.any_dates:
+            stay = sample_stays(self.req.stay_min, self.req.stay_max)[0] if self.req.return_date else None
+            span = next((p.calendar_span for p in self.providers if p.has_calendar), 31)
+            windows = year_windows(self.today, self.req.stay_max if stay else 0, span)
+
+        async def scan(start: date, end: date) -> None:
+            back = start + timedelta(days=stay) if stay is not None else None
+            prices = await self._calendar(self.req.on(start, back), start, end)
+            self.report.dates += [
+                p for p in prices if self.req.any_dates or allowed(self.req, p.departure_date, p.return_date)
+            ]
+
+        await self._together(*(scan(*w) for w in windows if w[0] <= w[1]))
+        self._record_history()
+        return self.report.dates
+
+    async def confirm_cheapest(self, prices: list[DatePrice]) -> DatePrice | None:
+        """The cheapest real flight on the three cheapest dates, as a date price."""
+        await self._together(*(self._verify(p) for p in cheapest_anytime(prices, 3, per_month=3)))
+        if not self.offers:
+            return None
+        best = min(self.offers, key=lambda o: o.price)
+        return DatePrice(
+            departure_date=best.legs[0].segments[0].departs_at.date(),
+            return_date=best.legs[1].segments[0].departs_at.date() if len(best.legs) == 2 else None,
+            price=best.price,
+            currency=best.currency,
+            source=best.source,
+            freshness=best.freshness,
+            checked_at=best.checked_at,
+        )
 
     async def _verify(self, price: DatePrice, **changes) -> None:
         self._add(await self._search_one(self.req.on(price.departure_date, price.return_date, **changes)))
@@ -350,7 +392,7 @@ class Hunt:
             destination = offer.legs[0].segments[-1].destination
             offer.ground_cost, offer.ground_note = self._ground(origin, destination)
             offer.warnings = warnings_for(offer, self.req.origin, self.req.destination)
-            offer.value_score = value_score(offer, self.usd_rate)
+            offer.value_score = value_score(offer, self.usd_rate, self.req)
         self.offers = merge(self.offers + offers)
 
     def _publish(self) -> None:

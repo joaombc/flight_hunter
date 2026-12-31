@@ -42,6 +42,19 @@ flight are shown as not confirmed.
 
 Every stage checks the request budget. When it runs out, the hunt stops and says so.
 
+## Saved searches and alerts
+
+`tracking.py` runs inside the backend and looks for due checks every ten minutes, so nothing is checked while the
+backend is off. A search with dates is checked daily (one calendar request) and an any-dates search weekly (11 requests).
+`MAX_TRACKING_REQUESTS_PER_MONTH` caps these separately, inside the monthly limit.
+
+A lower calendar price is never announced on its own: up to three real searches must first find a flight at a price that
+still deserves the alert (target reached, 10% drop, or another date 10% cheaper). The extension asks for new alerts every
+five minutes and shows them as browser notifications.
+
+**Prices by country** are requested per offer, on demand, for at most three countries: departure, destination and the
+United States. Only an identical set of flights counts as the same offer.
+
 ## Price honesty
 
 | Field | Meaning |

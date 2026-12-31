@@ -26,6 +26,9 @@ export interface SearchRequest {
   stay_max: number;
   nearby_airports: boolean;
   separate_tickets: boolean;
+  value_of_hour: number;
+  cost_per_stop: number;
+  self_transfer_risk: number;
   reference_price: number | null;
   reference_currency: string | null;
 }
@@ -97,6 +100,41 @@ export interface SearchReport {
   notices: string[];
   provider_errors: Record<string, string>;
   requests_used: Record<string, number>;
+}
+
+export interface MarketPrice {
+  market: string;
+  price: number | null;
+  currency: string | null;
+  original_price: number | null;
+  original_currency: string | null;
+  offer_id: string | null;
+}
+
+export interface SavedSearch {
+  id: number;
+  request: SearchRequest;
+  target_price: number | null;
+  watch: boolean;
+  price: number | null;
+  currency: string | null;
+  departure_date: string | null;
+  return_date: string | null;
+  confirmed: boolean;
+  checked_at: string | null;
+  problem: string | null;
+}
+
+export interface Alert {
+  id: number;
+  saved_id: number;
+  message: string;
+  created_at: string;
+}
+
+export interface PricePoint {
+  day: string;
+  price: number;
 }
 
 export interface BookingLink {

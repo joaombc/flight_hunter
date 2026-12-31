@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { duration, money, SORTS } from "../src/format";
 import { cheapestByMonth, isConfirmed } from "../src/components/MonthPrices";
-import { foundInHash, initialRequest, prepare } from "../src/request";
+import { describe as describeSearch } from "../src/components/SavedSearches";
+import { foundInHash, initialRequest, loadWeights, prepare, saveWeights } from "../src/request";
 import type { DatePrice, Offer } from "../src/types";
 
 const found = {
@@ -44,6 +45,23 @@ test("a calendar price is confirmed only by a flight on the same days at that pr
   expect(isConfirmed(fare, [flight(8755, "2027-09-15")])).toBe(false);
   expect(isConfirmed(fare, [flight(7271, "2027-09-16")])).toBe(false);
   expect(isConfirmed(fare, [flight(7271, "2027-09-15")])).toBe(true);
+});
+
+test("weights are kept in the browser and bad ones are ignored", () => {
+  saveWeights({ value_of_hour: 40, cost_per_stop: 0, self_transfer_risk: 300 });
+  expect(initialRequest({})).toMatchObject({ value_of_hour: 40, cost_per_stop: 0, self_transfer_risk: 300 });
+  localStorage.setItem("weights", '{"value_of_hour":"x","cost_per_stop":-1}');
+  expect(loadWeights()).toEqual({ value_of_hour: 12, cost_per_stop: 25, self_transfer_risk: 120 });
+  localStorage.setItem("weights", "broken");
+  expect(loadWeights().value_of_hour).toBe(12);
+  localStorage.clear();
+});
+
+test("saved searches read as a sentence", () => {
+  const first = initialRequest(found);
+  expect(describeSearch(first)).toBe("BSB to HKG, around Mar 10 to Mar 24");
+  expect(describeSearch({ ...first, any_dates: true })).toBe("BSB to HKG, any dates, 7 to 30 days");
+  expect(describeSearch({ ...first, any_dates: true, return_date: null })).toBe("BSB to HKG, any dates, one way");
 });
 
 test("one way stays one way", () => {

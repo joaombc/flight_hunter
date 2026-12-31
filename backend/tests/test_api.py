@@ -43,6 +43,48 @@ def test_search_and_booking_flow(client):
     assert links["links"][0]["kind"] == "airline_home" and "Search for these flights" in links["links"][0]["note"]
 
 
+def _finished(client, search):
+    url = f"/api/searches/{client.post('/api/searches', json=search).json()['id']}"
+    for _ in range(100):
+        if (report := client.get(url).json())["status"] != "running":
+            return url, report
+        time.sleep(0.02)
+    raise AssertionError("search did not finish")
+
+
+def test_prices_by_country_can_be_booked(client):
+    url, report = _finished(client, {**SEARCH, "market": "BR"})
+    offer = report["offers"][0]
+    found = client.post(f"{url}/offers/{offer['id']}/markets").json()
+    assert [m["market"] for m in found["markets"]] == ["BR", "HK", "US"] and not found["problems"]
+    assert all(m["price"] == 1000 for m in found["markets"])
+    assert client.post(f"{url}/offers/{found['markets'][1]['offer_id']}/booking").status_code == 200
+
+
+def test_history_has_one_point_per_day(client):
+    _finished(client, SEARCH)
+    route = {"origin": "BSB", "destination": "HKG", "currency": "USD"}
+    [point] = client.get("/api/history", params=route).json()
+    assert point["price"] == 1000
+    assert client.get("/api/history", params={**route, "one_way": True}).json() == []
+
+
+def test_saved_search_flow(client):
+    body = {"request": {**SEARCH, "reference_price": 5, "reference_currency": "USD"}, "target_price": 1100}
+    saved = client.post("/api/saved", json=body).json()
+    assert saved["request"]["reference_price"] is None and not saved["watch"]
+    url = f"/api/saved/{saved['id']}"
+    checked = client.post(f"{url}/check").json()
+    assert checked["price"] == 1000 and checked["confirmed"]
+    [alert] = client.get("/api/alerts", params={"only_new": True}).json()
+    assert client.post(f"/api/alerts/{alert['id']}/notified").status_code == 204
+    assert client.get("/api/alerts", params={"only_new": True}).json() == []
+    changed = client.patch(url, json={"target_price": None, "watch": True}, headers={"origin": EXTENSION})
+    assert changed.json()["watch"] and changed.json()["target_price"] is None
+    assert client.delete(url).status_code == 204 and client.get("/api/saved").json() == []
+    assert client.delete(url).status_code == 404
+
+
 def test_web_pages_cannot_spend_the_budget(client):
     assert client.post("/api/searches", json=SEARCH, headers={"origin": "https://evil.test"}).status_code == 403
     assert client.get("/api/providers", headers={"host": "evil.test"}).status_code == 400

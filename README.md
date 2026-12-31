@@ -50,6 +50,12 @@ route is needed, and the next 11 months are compared.
 
 A search uses at most 40 requests per source (6 for SerpApi). Change the limits in `backend/.env`.
 
+## Price alerts
+
+Under **Saved searches and price alerts**, save the search in the form, set a target price if you have one and tick
+**Alert me**. Checks only happen while the backend is running. After updating the extension, press reload on
+`chrome://extensions`: notifications need the new version.
+
 ## Development
 
 ```bash

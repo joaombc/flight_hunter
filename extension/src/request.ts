@@ -3,6 +3,22 @@ import type { Airport, SearchRequest } from "./types";
 
 export const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
+const WEIGHTS = { value_of_hour: 12, cost_per_stop: 25, self_transfer_risk: 120 };
+type Weights = typeof WEIGHTS;
+
+/** The user's own "Best value" weights, kept in this browser. */
+export function loadWeights(): Weights {
+  try {
+    const kept = JSON.parse(localStorage.getItem("weights") ?? "{}");
+    return Object.fromEntries(Object.entries(WEIGHTS).map(([k, normal]) => [k, typeof kept[k] === "number" && kept[k] >= 0 ? kept[k] : normal])) as Weights;
+  } catch {
+    return WEIGHTS;
+  }
+}
+
+export const saveWeights = ({ value_of_hour, cost_per_stop, self_transfer_risk }: Weights) =>
+  localStorage.setItem("weights", JSON.stringify({ value_of_hour, cost_per_stop, self_transfer_risk }));
+
 export function initialRequest(found: FoundSearch): SearchRequest {
   return {
     origin: found.origin ?? "",
@@ -27,13 +43,14 @@ export function initialRequest(found: FoundSearch): SearchRequest {
     stay_max: 30,
     nearby_airports: true,
     separate_tickets: true,
+    ...loadWeights(),
     reference_price: found.reference_price ?? null,
     reference_currency: found.reference_currency ?? null,
   };
 }
 
 /** The search passed by the extension in the address. Anything unreadable counts as an empty form. */
-export function foundInHash(hash: string): FoundSearch {
+export function foundInHash(hash: string): FoundSearch & { saved?: number } {
   try {
     const value = JSON.parse(decodeURIComponent(hash.replace(/^#/, "")));
     return value && typeof value === "object" ? value : {};

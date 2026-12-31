@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getBooking } from "../api";
 import { ago, day, daysBetween, duration, money, stops, time } from "../format";
+import { Markets } from "./Markets";
 import type { BookingLink, Leg, Offer, Segment } from "../types";
 
 const TICKETS = {
@@ -156,6 +157,7 @@ export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: s
             )}
             {offer.converted && offer.original_currency === "mixed" && <p>Converted at the ECB daily rate. Your card will use its own rate and may add fees.</p>}
             {offer.also_seen.map((s) => <p key={s.source}>Also seen at {s.source} for {money(s.price, s.currency)}</p>)}
+            {offer.ticketing !== "separate" && <Markets offer={offer} searchId={searchId} onLinks={setBooking} />}
           </div>
         </div>
       )}

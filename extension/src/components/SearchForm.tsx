@@ -142,6 +142,15 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
             {number("infants_in_seat", "Infants, seat")}
             {number("infants_on_lap", "Infants, lap")}
           </div>
+          <fieldset className="grid grid-cols-3 gap-3">
+            <legend className="label">What counts for Best value, in US$ per traveller</legend>
+            {([["value_of_hour", "Hour of travel"], ["cost_per_stop", "Each stop"], ["self_transfer_risk", "Self-transfer"]] as const).map(([key, label]) => (
+              <Field key={key} label={label}>
+                <input className="field" type="number" min={0} max={1000} value={value[key]} required
+                  onChange={(e) => set({ [key]: e.target.valueAsNumber || 0 })} />
+              </Field>
+            ))}
+          </fieldset>
           {!value.any_dates && <div className="flex flex-col justify-end gap-2 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" className="accent-accent" checked={value.nearby_airports} onChange={(e) => set({ nearby_airports: e.target.checked })} />

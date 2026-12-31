@@ -21,9 +21,11 @@ from .config import Settings
 from .engine import Hunt
 from .fetch import Budget, Fetcher
 from .fx import Fx
-from .models import SearchReport, SearchRequest
+from .markets import compare
+from .models import Alert, Cabin, Offer, SavedChange, SavedInput, SavedSearch, SearchReport, SearchRequest
 from .providers import build
 from .storage import Storage
+from .tracking import Tracker
 
 KEEP_REPORTS = 50
 
@@ -41,6 +43,9 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
         app.state.providers = build(app.state.fetcher)
         app.state.reports = OrderedDict()
         app.state.tasks = set()
+        app.state.market_offers = {}
+        app.state.tracker = Tracker(app.state.storage, app.state.providers, Fx(app.state.fetcher), settings)
+        app.state.tasks.add(asyncio.create_task(app.state.tracker.run_forever()))
         yield
         for task in app.state.tasks:
             task.cancel()
@@ -61,7 +66,7 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=settings.allowed_origin_regex,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
@@ -91,7 +96,8 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
         reports = app.state.reports
         reports[report.id] = report
         while len(reports) > KEEP_REPORTS:
-            reports.popitem(last=False)
+            old, _ = reports.popitem(last=False)
+            app.state.market_offers.pop(old, None)
         hunt = Hunt(report, app.state.providers, Fx(app.state.fetcher), app.state.storage, settings)
         task = asyncio.create_task(hunt.run())
         app.state.tasks.add(task)
@@ -107,11 +113,78 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
     async def progress(search_id: str) -> SearchReport:
         return _report(search_id)
 
+    def _offer(search_id: str, offer_id: str) -> Offer:
+        known = [*_report(search_id).offers, *app.state.market_offers.get(search_id, [])]
+        if not (offer := next((o for o in known if o.id == offer_id), None)):
+            raise HTTPException(404, "Offer not found")
+        return offer
+
+    @app.post("/api/searches/{search_id}/offers/{offer_id}/markets")
+    async def markets(search_id: str, offer_id: str) -> dict:
+        offer, request = _offer(search_id, offer_id), _report(search_id).request
+        budget = Budget(settings, app.state.storage)
+        prices, offers, problems = await compare(offer, request, app.state.providers, Fx(app.state.fetcher), budget)
+        app.state.market_offers.setdefault(search_id, []).extend(offers)
+        return {"markets": prices, "problems": problems}
+
+    @app.get("/api/history")
+    async def history(
+        origin: str,
+        destination: str,
+        currency: str,
+        cabin: Cabin = "economy",
+        travellers: int = 1,
+        one_way: bool = False,
+    ) -> list[dict]:
+        return app.state.storage.daily_lows(origin, destination, cabin, travellers, currency, one_way)
+
+    @app.get("/api/saved")
+    async def saved_searches() -> list[SavedSearch]:
+        return app.state.storage.saved_searches()
+
+    @app.post("/api/saved", status_code=201)
+    async def save(new: SavedInput) -> SavedSearch:
+        # The price seen on Google Flights belongs to that moment, not to later checks.
+        new.request.reference_price = new.request.reference_currency = None
+        return app.state.storage.add_saved(new)
+
+    def _saved(saved_id: int) -> SavedSearch:
+        if not (saved := app.state.storage.saved_search(saved_id)):
+            raise HTTPException(404, "Saved search not found")
+        return saved
+
+    @app.patch("/api/saved/{saved_id}")
+    async def change_saved(saved_id: int, change: SavedChange) -> SavedSearch:
+        saved = _saved(saved_id)
+        if change.target_price != saved.target_price:
+            saved.price = None  # so that the next check can alert even if the fare itself has not moved
+        saved.target_price, saved.watch = change.target_price, change.watch
+        app.state.storage.update_saved(saved)
+        return saved
+
+    @app.post("/api/saved/{saved_id}/check")
+    async def check_saved(saved_id: int) -> SavedSearch:
+        _saved(saved_id)
+        if not (saved := await app.state.tracker.check(saved_id)):
+            raise HTTPException(404, "Saved search not found")
+        return saved
+
+    @app.delete("/api/saved/{saved_id}", status_code=204)
+    async def delete_saved(saved_id: int) -> None:
+        if not app.state.storage.delete_saved(saved_id):
+            raise HTTPException(404, "Saved search not found")
+
+    @app.get("/api/alerts")
+    async def alerts(only_new: bool = False) -> list[Alert]:
+        return app.state.storage.alerts(only_new)
+
+    @app.post("/api/alerts/{alert_id}/notified", status_code=204)
+    async def notified(alert_id: int) -> None:
+        app.state.storage.mark_notified(alert_id)
+
     @app.post("/api/searches/{search_id}/offers/{offer_id}/booking")
     async def booking(search_id: str, offer_id: str) -> dict:
-        offer = next((o for o in _report(search_id).offers if o.id == offer_id), None)
-        if not offer:
-            raise HTTPException(404, "Offer not found")
+        offer = _offer(search_id, offer_id)
         links, problems = await find_links(offer, app.state.providers, Budget(settings, app.state.storage))
         return {"links": links, "problems": problems}
 

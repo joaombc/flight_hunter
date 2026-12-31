@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-from .models import Highlights, Offer
-
-# "Best value" turns inconvenience into money. Amounts are US dollars and are converted by the caller.
-VALUE_OF_HOUR = 12  # per traveller, per hour of travel
-COST_PER_STOP = 25  # per traveller, per stop
-SELF_TRANSFER_RISK = 120  # per traveller, per unprotected connection
+from .models import Highlights, Offer, SearchRequest
 
 
-def value_score(offer: Offer, usd_rate: float) -> float:
-    """Lower is better."""
+def value_score(offer: Offer, usd_rate: float, weights: SearchRequest) -> float:
+    """Lower is better. Turns inconvenience into money with the user's own weights, given in US dollars."""
     transfers = sum(len(leg.self_transfer_after) for leg in offer.legs)
-    hassle = VALUE_OF_HOUR * offer.duration_minutes / 60 + COST_PER_STOP * offer.stops + SELF_TRANSFER_RISK * transfers
+    hassle = (
+        weights.value_of_hour * offer.duration_minutes / 60
+        + weights.cost_per_stop * offer.stops
+        + weights.self_transfer_risk * transfers
+    )
     return round(offer.total_cost + hassle * offer.travellers * usd_rate, 2)
 
 
