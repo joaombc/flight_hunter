@@ -1,0 +1,55 @@
+import type { FoundSearch } from "./google/types";
+import type { Airport, SearchRequest } from "./types";
+
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+export function initialRequest(found: FoundSearch): SearchRequest {
+  return {
+    origin: found.origin ?? "",
+    destination: found.destination ?? "",
+    departure_date: found.departure_date ?? inDays(60),
+    return_date: found.return_date !== undefined ? found.return_date : inDays(74),
+    adults: found.adults ?? 1,
+    children: found.children ?? 0,
+    infants_in_seat: found.infants_in_seat ?? 0,
+    infants_on_lap: found.infants_on_lap ?? 0,
+    cabin: found.cabin ?? "economy",
+    max_stops: found.max_stops ?? null,
+    currency: found.reference_currency ?? "USD",
+    market: "US",
+    departure_days_before: 14,
+    departure_days_after: 14,
+    return_days_before: 14,
+    return_days_after: 14,
+    stay_tolerance: 3,
+    nearby_airports: true,
+    separate_tickets: true,
+    reference_price: found.reference_price ?? null,
+    reference_currency: found.reference_currency ?? null,
+  };
+}
+
+/** The search passed by the extension in the address. Anything unreadable counts as an empty form. */
+export function foundInHash(hash: string): FoundSearch {
+  try {
+    const value = JSON.parse(decodeURIComponent(hash.replace(/^#/, "")));
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+const TRIP_FIELDS = [
+  "origin", "destination", "departure_date", "return_date", "cabin", "max_stops",
+  "adults", "children", "infants_in_seat", "infants_on_lap",
+] as const;
+
+/** The Google Flights price only applies to the trip it was read for. */
+export function prepare(request: SearchRequest, asFound: SearchRequest, airports: Airport[]): SearchRequest {
+  const sameTrip = TRIP_FIELDS.every((k) => request[k] === asFound[k]);
+  return {
+    ...request,
+    market: airports.find((a) => a.code === request.origin)?.country ?? "US",
+    ...(!sameTrip && { reference_price: null, reference_currency: null }),
+  };
+}

@@ -1,0 +1,37 @@
+import { expect, test } from "vitest";
+import { duration, money, SORTS } from "../src/format";
+import { foundInHash, initialRequest, prepare } from "../src/request";
+import type { Offer } from "../src/types";
+
+const found = {
+  origin: "BSB", destination: "HKG", departure_date: "2027-03-10", return_date: "2027-03-24",
+  reference_price: 7276, reference_currency: "BRL",
+};
+
+test("the search travels through the address", () => {
+  expect(foundInHash("#" + encodeURIComponent(JSON.stringify(found)))).toEqual(found);
+  for (const bad of ["", "#", "#%", "#null", "#5"]) expect(foundInHash(bad)).toEqual({});
+});
+
+test("the Google Flights price is dropped when the trip changes, but not when flexibility does", () => {
+  const first = initialRequest(found);
+  const airports = [{ code: "BSB", city: "Brasilia", country: "BR" }];
+  expect(prepare({ ...first, stay_tolerance: 1 }, first, airports)).toMatchObject({ reference_price: 7276, market: "BR" });
+  expect(prepare({ ...first, departure_date: "2027-03-11" }, first, airports).reference_price).toBeNull();
+});
+
+test("one way stays one way", () => {
+  expect(initialRequest({ return_date: null }).return_date).toBeNull();
+  expect(initialRequest({}).return_date).not.toBeNull();
+});
+
+test("formats", () => {
+  expect([duration(60), duration(1505), duration(0)]).toEqual(["1h", "25h 5m", "0m"]);
+  expect(money(1273.4, "USD")).toBe("$1,273");
+});
+
+test("price sorting counts ground transport", () => {
+  const offer = (total_cost: number, stops: number) => ({ total_cost, stops }) as Offer;
+  expect([offer(900, 0), offer(800, 2)].sort(SORTS.price[1])[0].total_cost).toBe(800);
+  expect([offer(800, 2), offer(900, 0)].sort(SORTS.stops[1])[0].stops).toBe(0);
+});

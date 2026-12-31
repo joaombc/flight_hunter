@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --page: #f6f7f7;
+  --card: #ffffff;
+  --line: #dde1e1;
+  --ink: #14201f;
+  --soft: #586664;
+  --accent: #0f766e;
+  --on-accent: #ffffff;
+  --good: #0a6b3d;
+  --warn: #8a4b00;
+  --warn-bg: #fff4e0;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e1413;
+  --card: #161e1d;
+  --line: #2a3634;
+  --ink: #e8eeed;
+  --soft: #9dacaa;
+  --accent: #2dd4bf;
+  --on-accent: #06201d;
+  --good: #5fd39a;
+  --warn: #f5b968;
+  --warn-bg: #33260f;
+}
+
+/* Chrome shrinks text on extension pages to 75% unless a size is set. */
+body { background: var(--page); color: var(--ink); font-size: 1rem; font-family: var(--font-sans); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@layer components {
+  .field { @apply h-10 w-full rounded-lg border border-line bg-card px-3 text-sm text-ink; }
+  .label { @apply mb-1 block text-xs font-medium text-soft; }
+  .card { @apply rounded-xl border border-line bg-card; }
+  .btn { @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-default disabled:opacity-60; }
+  .btn-main { @apply bg-accent text-on-accent; }
+  .btn-plain { @apply border border-line bg-card text-ink; }
+  .chip { @apply inline-flex items-center rounded-md border border-line px-2 py-0.5 text-xs text-soft; }
+}

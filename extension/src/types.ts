@@ -1,0 +1,124 @@
+// Mirrors backend/flight_hunter/models.py
+import type { FoundSearch } from "./google/types";
+
+export type Cabin = NonNullable<FoundSearch["cabin"]>;
+
+export interface SearchRequest {
+  origin: string;
+  destination: string;
+  departure_date: string;
+  return_date: string | null;
+  adults: number;
+  children: number;
+  infants_in_seat: number;
+  infants_on_lap: number;
+  cabin: Cabin;
+  max_stops: number | null;
+  currency: string;
+  market: string;
+  departure_days_before: number;
+  departure_days_after: number;
+  return_days_before: number;
+  return_days_after: number;
+  stay_tolerance: number;
+  nearby_airports: boolean;
+  separate_tickets: boolean;
+  reference_price: number | null;
+  reference_currency: string | null;
+}
+
+export interface Segment {
+  origin: string;
+  destination: string;
+  departs_at: string;
+  arrives_at: string;
+  carrier_code: string | null;
+  carrier_name: string | null;
+  flight_number: string | null;
+  operated_by: string | null;
+  logo_url: string | null;
+}
+
+export interface Leg {
+  segments: Segment[];
+  duration_minutes: number;
+  stops: number;
+  layovers: { airport: string; minutes: number; self_transfer: boolean; changes_airport: boolean }[];
+}
+
+export interface Offer {
+  id: string;
+  legs: Leg[];
+  price: number;
+  price_per_traveller: number;
+  total_cost: number;
+  currency: string;
+  converted: boolean;
+  original_price: number;
+  original_currency: string;
+  travellers: number;
+  source: string;
+  checked_at: string;
+  freshness: "live" | "cached";
+  verified: boolean;
+  ticketing: "single" | "separate" | "unknown";
+  baggage: { carry_on: number | null; checked: number | null };
+  tickets: { source: string; route: string; price: number }[];
+  ground_cost: number;
+  ground_note: string | null;
+  warnings: string[];
+  also_seen: { source: string; price: number; currency: string }[];
+  savings: number | null;
+  value_score: number;
+  duration_minutes: number;
+  stops: number;
+}
+
+export interface DatePrice {
+  departure_date: string;
+  return_date: string | null;
+  price: number;
+  source: string;
+  freshness: "live" | "cached";
+}
+
+export interface SearchReport {
+  id: string;
+  request: SearchRequest;
+  status: "running" | "done" | "failed";
+  stage: string;
+  baseline: { price: number; currency: string; origin: "google_flights_page" | "search"; source: string } | null;
+  offers: Offer[];
+  dates: DatePrice[];
+  highlights: { cheapest: string | null; best_value: string | null; fastest: string | null };
+  notices: string[];
+  provider_errors: Record<string, string>;
+  requests_used: Record<string, number>;
+}
+
+export interface BookingLink {
+  seller: string;
+  kind: "airline" | "agency" | "search_page" | "airline_home";
+  url: string;
+  price: number | null;
+  currency: string | null;
+  covers: string;
+  exact_flight: boolean;
+  note: string | null;
+}
+
+export interface ProviderStatus {
+  name: string;
+  label: string;
+  configured: boolean;
+  signup_url: string;
+  env_var: string;
+  used_this_month: number;
+  monthly_limit: number;
+}
+
+export interface Airport {
+  code: string;
+  city: string;
+  country: string;
+}
