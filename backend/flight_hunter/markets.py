@@ -30,6 +30,8 @@ async def compare(
         last[0].departs_at.date() if len(offer.legs) == 2 else None,
         origin=first[0].origin,
         destination=first[-1].destination,
+        return_from=last[0].origin if last[0].origin != first[-1].destination else None,
+        return_to=last[-1].destination if last[-1].destination != first[0].origin else None,
     )
     problems: list[str] = []
 

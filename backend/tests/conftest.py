@@ -51,6 +51,7 @@ class FakeIgnav:
         self.price = price
         self.calls: list[tuple[str, dict]] = []
         self.departure_hour = {}
+        self.open_jaw = lambda legs: None  # price of one ticket for [(origin, destination, day), ...]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.frankfurter.dev":
@@ -77,6 +78,14 @@ class FakeIgnav:
             return httpx.Response(200, json={"origin": o, "destination": d, "observed_at": None, "dates": dates})
         if request.url.path.endswith("booking-links"):
             return httpx.Response(404, json={"error": {"type": "x", "code": "x", "message": "none"}})
+        if request.url.path.endswith("/fares/search"):
+            legs = [(x["origin"], x["destination"], x["departure_date"]) for x in body["legs"]]
+            price = self.open_jaw(legs)
+            segments = [[ignav_segment(o, d, f"{day}T08:00:00", 600)] for o, d, day in legs]
+            item = ignav_itinerary(price, [], "jaw") | {
+                "legs": [{"segments": s, "duration_minutes": 600} for s in segments]
+            }
+            return httpx.Response(200, json={"observed_at": None, "itineraries": [item] if price else []})
         day = date.fromisoformat(body["departure_date"])
         back = date.fromisoformat(body["return_date"]) if "return_date" in body else None
         price = self.price(o, d, day, back)

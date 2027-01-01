@@ -104,3 +104,9 @@ def test_provider_status_shows_missing_keys_but_not_keys(client):
 def test_unknown_ids(client):
     assert client.get("/api/searches/nope").status_code == 404
     assert client.post("/api/searches", json={**SEARCH, "origin": "X"}).status_code == 422
+
+
+def test_optional_features_are_off_by_default(client):
+    assert client.get("/api/features").json() == {"email": False, "planner": False}
+    refused = client.post("/api/email/test")
+    assert refused.status_code == 409 and "SMTP_HOST" in refused.json()["detail"]

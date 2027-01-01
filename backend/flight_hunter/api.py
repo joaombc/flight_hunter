@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import mailer
 from .airports import airports
 from .booking import find_links
 from .config import Settings
@@ -23,6 +24,7 @@ from .fetch import Budget, Fetcher
 from .fx import Fx
 from .markets import compare
 from .models import Alert, Cabin, Offer, SavedChange, SavedInput, SavedSearch, SearchReport, SearchRequest
+from .planner import Planner
 from .providers import build
 from .storage import Storage
 from .tracking import Tracker
@@ -86,6 +88,19 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
             for p in app.state.providers
         ]
 
+    @app.get("/api/features")
+    async def features() -> dict[str, bool]:
+        return {"email": mailer.configured(settings), "planner": settings.llm_planner}
+
+    @app.post("/api/email/test", status_code=204)
+    async def test_email() -> None:
+        if not mailer.configured(settings):
+            raise HTTPException(409, "Email is not set up. Add SMTP_HOST and EMAIL_TO to backend/.env")
+        try:
+            await mailer.send(settings, "Flight Hunter test", "Price alerts will arrive at this address.")
+        except mailer.MailError as e:
+            raise HTTPException(502, str(e)) from None
+
     @app.get("/api/airports")
     async def list_airports() -> list[dict]:
         return [{"code": a.code, "city": a.city, "country": a.country} for a in airports().values()]
@@ -98,7 +113,14 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
         while len(reports) > KEEP_REPORTS:
             old, _ = reports.popitem(last=False)
             app.state.market_offers.pop(old, None)
-        hunt = Hunt(report, app.state.providers, Fx(app.state.fetcher), app.state.storage, settings)
+        hunt = Hunt(
+            report,
+            app.state.providers,
+            Fx(app.state.fetcher),
+            app.state.storage,
+            settings,
+            planner=Planner(settings, app.state.storage),
+        )
         task = asyncio.create_task(hunt.run())
         app.state.tasks.add(task)
         task.add_done_callback(app.state.tasks.discard)

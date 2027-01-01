@@ -15,17 +15,15 @@ class Duffel(Provider):
     signup_url = "https://app.duffel.com/join"
     env_var = "DUFFEL_ACCESS_TOKEN"
     has_offers = True
+    has_open_jaw = True
 
     async def search(self, trip: Trip, budget: Budget) -> list[Offer]:
         if self.key.startswith("duffel_test_"):
             raise ProviderError("duffel: this is a test token, and test fares are made up. Use a live token.")
         if trip.travellers != trip.adults:
             raise ProviderError("duffel: skipped, searches with children need each child's age")
-        slices = [(trip.origin, trip.destination, trip.departure_date)]
-        if trip.return_date:
-            slices.append((trip.destination, trip.origin, trip.return_date))
         data = {
-            "slices": [{"origin": o, "destination": d, "departure_date": day.isoformat()} for o, d, day in slices],
+            "slices": [{"origin": o, "destination": d, "departure_date": day.isoformat()} for o, d, day in trip.routes],
             "passengers": [{"type": "adult"}] * trip.adults,
             "cabin_class": trip.cabin,
         }
@@ -67,7 +65,7 @@ class Duffel(Provider):
             ticketing="unknown",
             baggage=_bags(raw["slices"]),
             expires_at=raw.get("expires_at"),
-            tickets=[Ticket(source=self.name, route=f"{trip.origin}-{trip.destination}", price=price)],
+            tickets=[Ticket(source=self.name, route=trip.route_name, price=price)],
         )
 
 

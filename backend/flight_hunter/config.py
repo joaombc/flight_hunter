@@ -22,6 +22,20 @@ class Settings(BaseSettings):
 
     max_tracking_requests_per_month: int = 200
 
+    # Price alerts by email. Off until SMTP_HOST and EMAIL_TO are set.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_to: str = ""
+    email_from: str = ""
+
+    # Claude suggests hubs and airports. Billed by Anthropic, so it has to be turned on.
+    llm_planner: bool = False
+    anthropic_api_key: str = ""
+    llm_model: str = "claude-opus-5-6"
+    max_planner_calls_per_month: int = 100
+
     cache_ttl_seconds: int = 1800
     database_path: str = "flight_hunter.db"
 

@@ -46,6 +46,34 @@ async def test_ignav_round_trip(make_fetcher, budget):
     assert offer.duration_minutes == 3100
 
 
+async def test_ignav_open_jaw(make_fetcher, budget):
+    def handler(r):
+        body = json.loads(r.content)
+        if r.url.path.endswith("booking-links"):
+            link = {"provider_name": "X", "url": "https://x.test"}
+            options = [{"leg_indexes": i, "links": [link]} for i in ([0, 1], [1])]
+            return httpx.Response(200, json={"itinerary": {"legs": [{}, {}]}, "booking_options": options})
+        assert r.url.path == "/api/fares/search" and not {"origin", "destination", "return_date"} & set(body)
+        assert body["legs"] == [
+            {"origin": "BSB", "destination": "HKG", "departure_date": "2027-03-10"},
+            {"origin": "BKK", "destination": "BSB", "departure_date": "2027-03-24"},
+        ]
+        legs = [
+            {
+                "segments": [ignav_segment(x["origin"], x["destination"], "2027-03-10T08:00:00", 9)],
+                "duration_minutes": 9,
+            }
+            for x in body["legs"]
+        ]
+        return httpx.Response(200, json={"itineraries": [ignav_itinerary(900, []) | {"legs": legs}]})
+
+    ignav = Ignav(make_fetcher(handler))
+    [offer] = await ignav.search(TRIP.model_copy(update={"return_from": "BKK"}), budget)
+    assert offer.legs[1].segments[0].origin == "BKK" and offer.tickets[0].route == "BSB-HKG, BKK-BSB"
+    links = await ignav.booking_links(offer.tickets[0].booking_ref, budget)
+    assert [link.covers for link in links] == ["whole trip", "inbound only"]
+
+
 async def test_ignav_reports_a_changed_format(make_fetcher, budget):
     f = make_fetcher(lambda r: httpx.Response(200, json={"itineraries": [{"new": "shape"}]}))
     with pytest.raises(ProviderError, match="format changed"):

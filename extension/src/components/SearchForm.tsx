@@ -110,8 +110,15 @@ export function SearchForm({ value, airports, busy, onChange, onSubmit }: Props)
         <button className="btn btn-main col-span-2 md:col-span-1" disabled={busy}>{busy ? "Searching…" : "Find better flights"}</button>
       </div>
       <details className="mt-3">
-        <summary className="cursor-pointer text-sm text-soft">Flexibility, travellers and other options</summary>
+        <summary className="cursor-pointer text-sm text-soft">Flexibility, flying home from another city, travellers and other options</summary>
         <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {value.return_date && (
+            <Field label="Fly home from (only if it is another city)">
+              <input className="field uppercase" value={value.return_from ?? ""} list="airports" placeholder="Same as To"
+                pattern="[A-Za-z]{3}" maxLength={3} title="Three-letter airport code, such as BKK"
+                onChange={(e) => set({ return_from: e.target.value.trim().toUpperCase() || null })} />
+            </Field>
+          )}
           {!value.any_dates && flex("departure_days_before", "departure_days_after", "Departure flexibility")}
           {!value.any_dates && value.return_date && flex("return_days_before", "return_days_after", "Return flexibility")}
           <div className="grid grid-cols-3 gap-3">

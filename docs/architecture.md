@@ -19,7 +19,7 @@ Google Flights tab                    Extension page                     Local b
 |---|---|---|
 | PostgreSQL + Redis | SQLite | One user, one process. No server to run, and caching and quotas fit in two tables. All SQL is in `storage.py`, so a later move is contained. |
 | Sample a few date offsets | Scan the whole ±14-day window | A calendar request covers up to 31 departures, so sampling would save nothing. |
-| LLM decides where to search | Deterministic planner | Hubs come from geography and from connections seen in real results. It is testable and free. An optional LLM planner is Phase 4. |
+| LLM decides where to search | Deterministic planner | Hubs come from geography and from connections seen in real results. It is testable and free. `planner.py` can add suggestions from Claude, off by default: codes must be in our airport list and pass the distance rules, and prices stay in code. |
 | CSS extraction | Google's `tfs` URL parameter, then ARIA labels, then a form | The URL carries airports, dates, passengers and cabin in a structure that does not depend on page layout. |
 
 ## How a hunt runs
@@ -28,9 +28,11 @@ Google Flights tab                    Extension page                     Local b
    with a two-stop limit, because sources return incomplete lists and the limit surfaces cheaper fares.
 2. **Date matrix**: one calendar request per trip length.
 3. **Verify dates**: real itinerary searches for the cheapest date pairs. A calendar price alone is never listed as a result.
-4. **Alternative airports**: calendars for nearby airports. Estimated ground transport is added before comparing.
+4. **Alternative airports**: calendars for nearby airports. Estimated ground transport is added before comparing. Then
+   at most two searches use a nearby airport in one direction only, on the best dates so far.
 5. **Separate tickets**: for up to four hubs, estimate `origin<->hub` + `hub<->destination` from calendars, then
    verify only pairs that could beat the best fare by 5% or more. Pairs that miss the minimum connection are dropped.
+   Then **three tickets**: a hub by each end with the long flight between them, verified only for the best plan.
 6. **Rank** and pick Cheapest, Best value and Fastest.
 7. **Booking links** are fetched when you ask for them, because each lookup is billed.
 
@@ -39,6 +41,11 @@ every departure day in the next 11 months (11 calendar requests on Ignav). The f
 up to four other lengths, and real flights are searched for the six cheapest date pairs, at most two per month. It uses
 about 33 requests. Nearby airports and separate tickets are left for the dated search. Calendar prices without a matching
 flight are shown as not confirmed.
+
+**Flying home from another city** (`return_from`) has no calendar at any source, so dates are ranked by adding two one-way
+calendars, and the sum is shown with a note. Real searches then try one ticket (Ignav's `legs`, Duffel's slices) and two
+one-way tickets. SerpApi is skipped for the single ticket. Nearby airports and hubs are not added on top, and these sums
+stay out of the price history. About 16 requests with dates, 34 without.
 
 Every stage checks the request budget. When it runs out, the hunt stops and says so.
 
@@ -50,7 +57,8 @@ backend is off. A search with dates is checked daily (one calendar request) and 
 
 A lower calendar price is never announced on its own: up to three real searches must first find a flight at a price that
 still deserves the alert (target reached, 10% drop, or another date 10% cheaper). The extension asks for new alerts every
-five minutes and shows them as browser notifications.
+five minutes and shows them as browser notifications. With SMTP settings, the backend also emails them, always over TLS.
+An alert that could not be sent is tried again every ten minutes for a day.
 
 **Prices by country** are requested per offer, on demand, for at most three countries: departure, destination and the
 United States. Only an identical set of flights counts as the same offer.

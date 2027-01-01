@@ -64,6 +64,14 @@ test("saved searches read as a sentence", () => {
   expect(describeSearch({ ...first, any_dates: true, return_date: null })).toBe("BSB to HKG, any dates, one way");
 });
 
+test("flying home from another city only applies to trips that return", () => {
+  const first = initialRequest(found);
+  const jaw = { ...first, return_from: "BKK" };
+  expect(prepare(jaw, first, [])).toMatchObject({ return_from: "BKK", reference_price: null });
+  expect(prepare({ ...jaw, return_date: null }, first, []).return_from).toBeNull();
+  expect(describeSearch(jaw)).toBe("BSB to HKG, home from BKK, around Mar 10 to Mar 24");
+});
+
 test("one way stays one way", () => {
   expect(initialRequest({ return_date: null }).return_date).toBeNull();
   expect(initialRequest({}).return_date).not.toBeNull();

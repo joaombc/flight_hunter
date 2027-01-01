@@ -130,7 +130,7 @@ export function App() {
             ? <MonthPrices dates={report.dates} offers={report.offers} request={report.request} onPick={useDates} />
             : <PriceMatrix dates={report.dates} request={report.request} onPick={useDates} />
           )}
-          {report.status === "done" && <HistoryChart request={report.request} />}
+          {report.status === "done" && !report.request.return_from && <HistoryChart request={report.request} />}
           {offers.length > 0 && (
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

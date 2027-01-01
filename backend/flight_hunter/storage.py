@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS price_history (
 CREATE TABLE IF NOT EXISTS saved_searches (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, saved_id INTEGER NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL,
-  price REAL NOT NULL, created_at TEXT NOT NULL, notified INTEGER NOT NULL DEFAULT 0);
+  price REAL NOT NULL, created_at TEXT NOT NULL, notified INTEGER NOT NULL DEFAULT 0,
+  emailed INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS price_history_route ON price_history (origin, destination, departure_date);
 """
 
@@ -36,6 +37,8 @@ class Storage:
         self._lock = threading.Lock()
         with self._lock, self._db:
             self._db.executescript(SCHEMA)
+            if "emailed" not in [column[1] for column in self._db.execute("PRAGMA table_info(alerts)")]:
+                self._db.execute("ALTER TABLE alerts ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0")
             self._db.execute("DELETE FROM cache WHERE stored_at < ?", (time.time() - 86400,))
 
     def cache_get(self, key: str, max_age: float) -> tuple[dict, float] | None:
@@ -136,6 +139,20 @@ class Storage:
     def mark_notified(self, alert_id: int) -> None:
         with self._lock, self._db:
             self._db.execute("UPDATE alerts SET notified = 1 WHERE id = ?", (alert_id,))
+
+    def alerts_to_email(self, since: datetime) -> list[Alert]:
+        """Not sent yet. Older ones are left out, so turning email on does not send a pile of old news."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, saved_id, kind, message, price, created_at FROM alerts "
+                "WHERE emailed = 0 AND created_at >= ? ORDER BY id",
+                (since.isoformat(),),
+            ).fetchall()
+        return [Alert(**dict(zip(Alert.model_fields, row, strict=True))) for row in rows]
+
+    def mark_emailed(self, alert_ids: list[int]) -> None:
+        with self._lock, self._db:
+            self._db.executemany("UPDATE alerts SET emailed = 1 WHERE id = ?", [(i,) for i in alert_ids])
 
     def close(self) -> None:
         self._db.close()

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { changeSaved, checkSaved, deleteSaved, getAlerts, getSaved, saveSearch } from "../api";
+import { changeSaved, checkSaved, deleteSaved, getAlerts, getFeatures, getSaved, saveSearch, sendTestEmail } from "../api";
 import { ago, day, money } from "../format";
 import type { Alert, SavedSearch, SearchRequest } from "../types";
 
@@ -8,7 +8,7 @@ export const describe = (r: SearchRequest) => {
   const when = r.any_dates
     ? `any dates, ${r.return_date ? length : "one way"}`
     : `around ${day(r.departure_date)}${r.return_date ? ` to ${day(r.return_date)}` : ", one way"}`;
-  return `${r.origin} to ${r.destination}, ${when}`;
+  return `${r.origin} to ${r.destination}, ${r.return_from ? `home from ${r.return_from}, ` : ""}${when}`;
 };
 
 interface Props {
@@ -20,6 +20,7 @@ export function SavedSearches({ current, onOpen }: Props) {
   const [saved, setSaved] = useState<SavedSearch[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
+  const [email, setEmail] = useState<"off" | "on" | "sent">("off");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -40,6 +41,7 @@ export function SavedSearches({ current, onOpen }: Props) {
   }, [load]);
   useEffect(() => {
     void run();
+    getFeatures().then((f) => setEmail(f.email ? "on" : "off"), () => {});
   }, [run]);
 
   const check = (id: number) => {
@@ -55,6 +57,12 @@ export function SavedSearches({ current, onOpen }: Props) {
         <p className="text-sm text-soft">Alerts are checked while the backend is running: daily with dates, weekly for any dates.</p>
         <button className="btn btn-plain h-9" disabled={!complete} onClick={() => run(() => saveSearch(current))}>Save the search above</button>
       </div>
+      <p className="mt-1 text-sm text-soft">
+        {email === "off" && <>Alerts appear in this browser. To get them by email too, add the SMTP settings to <code>backend/.env</code>.</>}
+        {email === "on" && <>Alerts appear in this browser and go to your email. <button className="cursor-pointer text-accent underline"
+          onClick={() => run(async () => { await sendTestEmail(); setEmail("sent"); })}>Send a test email</button></>}
+        {email === "sent" && "Test email sent. Check your inbox, and the spam folder if it is not there."}
+      </p>
       {error && <p className="mt-2 text-sm text-warn">{error}</p>}
       {alerts.length > 0 && (
         <ul className="mt-3 space-y-1 rounded-lg bg-page px-3 py-2 text-sm" aria-label="Recent alerts">

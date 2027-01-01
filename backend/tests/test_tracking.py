@@ -133,3 +133,10 @@ def test_deleting_removes_alerts(storage):
     storage.mark_notified(alert.id)
     assert not storage.alerts(only_new=True) and storage.alerts()
     assert storage.delete_saved(saved.id) and not storage.alerts() and not storage.delete_saved(saved.id)
+
+
+async def test_open_jaw_searches_are_tracked_by_one_way_fares(track, storage):
+    check, *_ = track(target=900, return_from="BKK")
+    saved = await check(400)
+    assert saved.price == 800 and saved.confirmed and saved.return_date
+    assert [a.kind for a in storage.alerts()] == ["target"]

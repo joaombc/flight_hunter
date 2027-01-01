@@ -1,4 +1,4 @@
-import type { Airport, Alert, BookingLink, MarketPrice, PricePoint, ProviderStatus, SavedSearch, SearchReport, SearchRequest } from "./types";
+import type { Airport, Alert, BookingLink, Features, MarketPrice, PricePoint, ProviderStatus, SavedSearch, SearchReport, SearchRequest } from "./types";
 
 const BASE = "http://127.0.0.1:8000/api";
 
@@ -45,4 +45,6 @@ export const changeSaved = (id: number, target_price: number | null, watch: bool
   call<SavedSearch>(`/saved/${id}`, { target_price, watch }, "PATCH");
 export const checkSaved = (id: number) => call<SavedSearch>(`/saved/${id}/check`, {});
 export const deleteSaved = (id: number) => call<null>(`/saved/${id}`, undefined, "DELETE");
+export const getFeatures = () => call<Features>("/features");
+export const sendTestEmail = () => call<null>("/email/test", {});
 export const getAlerts = () => call<Alert[]>("/alerts");
