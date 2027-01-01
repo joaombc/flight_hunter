@@ -140,3 +140,31 @@ async def test_open_jaw_searches_are_tracked_by_one_way_fares(track, storage):
     saved = await check(400)
     assert saved.price == 800 and saved.confirmed and saved.return_date
     assert [a.kind for a in storage.alerts()] == ["target"]
+
+
+async def test_each_deal_is_told_once_with_a_link(track, storage):
+    _, tracker, saved = track(deals="country", stay_min=7, stay_max=7)
+    usual = {"REC": 1000, "SSA": 700, "GRU": 410}
+    track.fake.usual = lambda d: usual.get(d, 400)
+    track.fake.price = lambda o, d, dep, ret: 400 if d in usual and dep.day == 20 else 800
+    saved = await tracker.check(saved.id, NOW)
+    assert saved.place == "Recife" and saved.price == 400 and saved.confirmed
+    alerts = storage.alerts()
+    assert [a.kind for a in alerts] == ["deal"] * 2, "2% below the usual price is not news"
+    assert "BSB to Recife for USD 400" in alerts[1].message and "60% below" in alerts[1].message
+    assert alerts[1].url.startswith("https://")
+    spent = len(track.fake.calls)
+    await tracker.check_due(NOW + timedelta(days=6))
+    assert len(track.fake.calls) == spent, "deals are checked weekly"
+    await tracker.check(saved.id, NOW)
+    assert len(storage.alerts()) == 2
+    assert storage.already_told(saved.id, "BSB to Recife for USD %, %", 390), "a few cents less is the same deal"
+    assert not storage.already_told(saved.id, "BSB to Recife for USD %, %", 300)
+
+
+async def test_no_deals_and_no_answer_raise_no_alert(track, storage):
+    _, tracker, saved = track(deals="country")
+    track.fake.price = lambda *a: 400
+    assert (await tracker.check(saved.id, NOW)).price == 400 and not storage.alerts()
+    track.fake.price = lambda *a: None
+    assert (await tracker.check(saved.id, NOW)).problem and not storage.alerts()

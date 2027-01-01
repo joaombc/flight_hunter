@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS saved_searches (id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, saved_id INTEGER NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL,
   price REAL NOT NULL, created_at TEXT NOT NULL, notified INTEGER NOT NULL DEFAULT 0,
-  emailed INTEGER NOT NULL DEFAULT 0);
+  emailed INTEGER NOT NULL DEFAULT 0, url TEXT);
 CREATE INDEX IF NOT EXISTS price_history_route ON price_history (origin, destination, departure_date);
 """
 
@@ -37,8 +37,10 @@ class Storage:
         self._lock = threading.Lock()
         with self._lock, self._db:
             self._db.executescript(SCHEMA)
-            if "emailed" not in [column[1] for column in self._db.execute("PRAGMA table_info(alerts)")]:
-                self._db.execute("ALTER TABLE alerts ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0")
+            known = {column[1] for column in self._db.execute("PRAGMA table_info(alerts)")}
+            for name, kind in {"emailed": "INTEGER NOT NULL DEFAULT 0", "url": "TEXT"}.items():
+                if name not in known:
+                    self._db.execute(f"ALTER TABLE alerts ADD COLUMN {name} {kind}")
             self._db.execute("DELETE FROM cache WHERE stored_at < ?", (time.time() - 86400,))
 
     def cache_get(self, key: str, max_age: float) -> tuple[dict, float] | None:
@@ -120,17 +122,26 @@ class Storage:
             self._db.execute("DELETE FROM alerts WHERE saved_id = ?", (saved_id,))
             return self._db.execute("DELETE FROM saved_searches WHERE id = ?", (saved_id,)).rowcount > 0
 
-    def add_alert(self, saved_id: int, kind: str, message: str, price: float) -> None:
+    def add_alert(self, saved_id: int, kind: str, message: str, price: float, url: str | None = None) -> None:
         with self._lock, self._db:
             self._db.execute(
-                "INSERT INTO alerts (saved_id, kind, message, price, created_at) VALUES (?, ?, ?, ?, ?)",
-                (saved_id, kind, message, price, datetime.now(timezone.utc).isoformat()),
+                "INSERT INTO alerts (saved_id, kind, message, price, created_at, url) VALUES (?, ?, ?, ?, ?, ?)",
+                (saved_id, kind, message, price, datetime.now(timezone.utc).isoformat(), url),
             )
+
+    def already_told(self, saved_id: int, like: str, price: float) -> bool:
+        """Whether an alert with such a message was given before, at about this price or lower."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT 1 FROM alerts WHERE saved_id = ? AND message LIKE ? AND price <= ?",
+                (saved_id, like, price * 1.05),
+            )
+            return row.fetchone() is not None
 
     def alerts(self, only_new: bool = False) -> list[Alert]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, saved_id, kind, message, price, created_at FROM alerts WHERE notified = 0 OR ? "
+                "SELECT id, saved_id, kind, message, price, created_at, url FROM alerts WHERE notified = 0 OR ? "
                 "ORDER BY id DESC LIMIT 50",
                 (not only_new,),
             ).fetchall()
@@ -144,7 +155,7 @@ class Storage:
         """Not sent yet. Older ones are left out, so turning email on does not send a pile of old news."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, saved_id, kind, message, price, created_at FROM alerts "
+                "SELECT id, saved_id, kind, message, price, created_at, url FROM alerts "
                 "WHERE emailed = 0 AND created_at >= ? ORDER BY id",
                 (since.isoformat(),),
             ).fetchall()

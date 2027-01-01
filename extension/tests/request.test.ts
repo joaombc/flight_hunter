@@ -86,6 +86,12 @@ test("the biggest discount comes first, then the lowest price", () => {
   expect([offer(null, 100), offer(20, 900), offer(40, 950), offer(null, 90)].sort(SORTS.deal[1]).map((o) => o.total_cost)).toEqual([950, 900, 90, 100]);
 });
 
+test("saved deals say from where, how far and when", () => {
+  const deals = { ...initialRequest(found), ...MODES.deals[1] };
+  expect(describeSearch(deals)).toBe("Deals from BSB, the same country, leaving in the next 30 days, 7 days");
+  expect(describeSearch({ ...deals, deals: "far", deals_month: 2, return_date: null })).toBe("Deals from BSB, far away, leaving in 2 to 3 months, one way");
+});
+
 test("one way stays one way", () => {
   expect(initialRequest({ return_date: null }).return_date).toBeNull();
   expect(initialRequest({}).return_date).not.toBeNull();

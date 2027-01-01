@@ -127,6 +127,7 @@ export interface SavedSearch {
   departure_date: string | null;
   return_date: string | null;
   confirmed: boolean;
+  place: string | null;
   checked_at: string | null;
   problem: string | null;
 }
@@ -136,6 +137,7 @@ export interface Alert {
   saved_id: number;
   message: string;
   created_at: string;
+  url: string | null;
 }
 
 export interface Features {

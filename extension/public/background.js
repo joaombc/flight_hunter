@@ -35,7 +35,7 @@ async function showAlerts() {
     await chrome.notifications.create(`saved-${alert.saved_id}-${alert.id}`, {
       type: "basic",
       iconUrl: chrome.runtime.getURL("icon128.png"),
-      title: { target: "Target price reached", drop: "Price drop", date: "Cheaper on another date" }[alert.kind],
+      title: { target: "Target price reached", drop: "Price drop", date: "Cheaper on another date", deal: "Flight deal" }[alert.kind],
       message: alert.message,
     });
     await fetch(`${API}/alerts/${alert.id}/notified`, { method: "POST" });
