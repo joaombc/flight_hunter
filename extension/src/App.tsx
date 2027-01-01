@@ -10,7 +10,7 @@ import { SearchForm } from "./components/SearchForm";
 import { BackendHelp, Sources } from "./components/Setup";
 import { money, SORTS, type Sort } from "./format";
 import { foundInHash, initialRequest, loadWeights, prepare, saveWeights } from "./request";
-import type { Airport, ProviderStatus, SearchReport, SearchRequest } from "./types";
+import type { Airport, Offer, ProviderStatus, SearchReport, SearchRequest } from "./types";
 
 const PAGE = 20;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -69,6 +69,7 @@ export function App() {
     setError(null);
     setReport(null);
     setLimit(PAGE);
+    setSort(form.deals ? "deal" : "price");
     saveWeights(form);
     try {
       let next = await startSearch(prepare(form, asFound, airports));
@@ -89,6 +90,10 @@ export function App() {
   };
 
   const offers = useMemo(() => [...(report?.offers ?? [])].sort(SORTS[sort][1]), [report, sort]);
+  const cityOf = (o: Offer) => {
+    const code = o.legs[0].segments[o.legs[0].segments.length - 1].destination;
+    return airports.find((a) => a.code === code)?.city ?? code;
+  };
   const openOffer = (id: string) => {
     setLimit((n) => Math.max(n, offers.findIndex((o) => o.id === id) + 1));
     requestAnimationFrame(() => document.getElementById(`offer-${id}`)?.scrollIntoView({ block: "center" }));
@@ -108,7 +113,7 @@ export function App() {
 
       {offline && <BackendHelp onRetry={connect} />}
       <SearchForm value={form} airports={airports} busy={busy || !ready} onChange={setForm} onSubmit={search} />
-      {!form.any_dates && form.reference_price && form.reference_currency && (
+      {!form.any_dates && !form.deals && form.reference_price && form.reference_currency && (
         <p className="text-sm text-soft">Google Flights showed {money(form.reference_price, form.reference_currency)} for this trip.</p>
       )}
       {providers && !offline && (
@@ -125,17 +130,18 @@ export function App() {
 
       {report && (
         <>
-          <Highlights report={report} onOpen={openOffer} />
+          {!report.request.deals && <Highlights report={report} onOpen={openOffer} />}
           {report.dates.length > 0 && (report.request.any_dates
             ? <MonthPrices dates={report.dates} offers={report.offers} request={report.request} onPick={useDates} />
             : <PriceMatrix dates={report.dates} request={report.request} onPick={useDates} />
           )}
-          {report.status === "done" && !report.request.return_from && <HistoryChart request={report.request} />}
+          {report.status === "done" && !report.request.return_from && !report.request.deals && <HistoryChart request={report.request} />}
           {offers.length > 0 && (
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-semibold">{offers.length} options</h2>
+                  <h2 className="font-semibold">{report.request.deals ? `${offers.length} destinations` : `${offers.length} options`}</h2>
+                  {report.request.deals && <p className="text-sm text-soft">Deals can sell out within hours. Open the booking options to see if the price is still there.</p>}
                   {report.baseline && (
                     <p className="text-sm text-soft">
                       Compared with {money(report.baseline.price, report.baseline.currency)},{" "}
@@ -152,7 +158,7 @@ export function App() {
               </div>
               <ul className="space-y-3">
                 {offers.slice(0, limit).map((o) => (
-                  <OfferCard key={o.id} offer={o} searchId={report.id}
+                  <OfferCard key={o.id} offer={o} searchId={report.id} place={report.request.deals ? cityOf(o) : undefined}
                     tags={CATEGORIES.filter(([key]) => report.highlights[key] === o.id).map(([, title]) => title)} />
                 ))}
               </ul>

@@ -45,6 +45,8 @@ route is needed, and the next 11 months are compared.
 
 - Scans up to 29 departure days for seven trip lengths in about seven requests, then checks the best dates with real searches.
 - Tries nearby airports and adds an estimated ground transport cost.
+- Finds **deals to anywhere**: give only the departure airport, and it looks for fares below the usual price to up to 27
+  destinations, in the same country, nearby or far away.
 - Uses a nearby airport in one direction only when that is cheaper.
 - Tries two and three separate tickets through connection hubs. These are always marked, with the risks listed.
 - Flies home from another city if you want: fill in **Fly home from**, with or without dates. One ticket and two one-way

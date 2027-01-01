@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from statistics import median
 
 from .models import DatePrice, SearchRequest
 
@@ -32,6 +33,19 @@ def allowed(req: SearchRequest, departure: date, return_date: date | None) -> bo
         return False
     before, after = timedelta(days=req.return_days_before), timedelta(days=req.return_days_after)
     return req.return_date - before <= return_date <= req.return_date + after
+
+
+def likely_deals(found: dict[str, tuple[float, list[DatePrice]]], limit: int) -> list[tuple[str, DatePrice]]:
+    """The best date for each destination, for the destinations most likely to be on sale.
+
+    `found` has the distance in km and the prices by date. Two signs count, in turn: a day far cheaper than the others
+    on the same route, and a low price for the distance. The usual price of a route is only known after a real search.
+    """
+    best = {code: min(prices, key=lambda p: p.price) for code, (_, prices) in found.items() if prices}
+    by_drop = sorted(best, key=lambda c: best[c].price / median(p.price for p in found[c][1]))
+    by_distance = sorted(best, key=lambda c: best[c].price / (found[c][0] + 500))
+    order = dict.fromkeys(code for both in zip(by_drop, by_distance, strict=True) for code in both)
+    return [(code, best[code]) for code in order][:limit]
 
 
 def pair_one_ways(there: list[DatePrice], back: list[DatePrice], fits) -> list[DatePrice]:

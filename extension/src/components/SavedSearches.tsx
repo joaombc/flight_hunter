@@ -48,7 +48,7 @@ export function SavedSearches({ current, onOpen }: Props) {
     setBusy(id);
     return checkSaved(id);
   };
-  const complete = /^[A-Z]{3}$/.test(current.origin) && /^[A-Z]{3}$/.test(current.destination);
+  const complete = /^[A-Z]{3}$/.test(current.origin) && /^[A-Z]{3}$/.test(current.destination) && !current.deals;
 
   return (
     <details className="card p-4" open={saved.length > 0}>

@@ -51,6 +51,7 @@ class FakeIgnav:
         self.price = price
         self.calls: list[tuple[str, dict]] = []
         self.departure_hour = {}
+        self.usual = None  # low end of the usual price range, by destination
         self.open_jaw = lambda legs: None  # price of one ticket for [(origin, destination, day), ...]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -94,6 +95,9 @@ class FakeIgnav:
         if back:
             legs.append([ignav_segment(d, o, f"{back}T{hours.get((d, o), 8):02d}:00:00", 600)])
         items = [ignav_itinerary(price, legs, f"{o}{d}{day}")] if price else []
+        if self.usual:
+            for item in items:
+                item["price_context"] = {"level": "low", "typical_low": self.usual(d), "typical_high": 9999}
         return httpx.Response(200, json={"observed_at": None, "itineraries": items})
 
     def count(self, suffix):

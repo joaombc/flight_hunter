@@ -25,6 +25,8 @@ export interface SearchRequest {
   any_dates: boolean;
   stay_min: number;
   stay_max: number;
+  deals: "country" | "near" | "far" | null;
+  deals_month: number;
   nearby_airports: boolean;
   separate_tickets: boolean;
   value_of_hour: number;
@@ -75,6 +77,9 @@ export interface Offer {
   ground_note: string | null;
   warnings: string[];
   also_seen: { source: string; price: number; currency: string }[];
+  usual_low: number | null;
+  usual_high: number | null;
+  below_usual: number | null;
   savings: number | null;
   value_score: number;
   duration_minutes: number;

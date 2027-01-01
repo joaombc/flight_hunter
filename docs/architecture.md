@@ -47,6 +47,12 @@ calendars, and the sum is shown with a note. Real searches then try one ticket (
 one-way tickets. SerpApi is skipped for the single ticket. Nearby airports and hubs are not added on top, and these sums
 stay out of the price history. About 16 requests with dates, 34 without.
 
+**Deals** (`deals`) asks for no destination. One calendar per destination covers 31 departure days for up to 27 cities.
+The eight most promising (a day far below the route's median, or a low price for the distance) get a real search, and the
+fare is compared with the usual price range that Ignav reports for the route. `below_usual` is the discount from the low
+end of that range, which is Ignav's estimate and ignores the season. Airlines do not publish unsold seats, so this finds
+sales by their price, whatever the reason. About 30 requests.
+
 Every stage checks the request budget. When it runs out, the hunt stops and says so.
 
 ## Saved searches and alerts

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { duration, money, SORTS } from "../src/format";
 import { cheapestByMonth, isConfirmed } from "../src/components/MonthPrices";
 import { describe as describeSearch } from "../src/components/SavedSearches";
-import { foundInHash, initialRequest, loadWeights, prepare, saveWeights } from "../src/request";
+import { foundInHash, initialRequest, loadWeights, MODES, modeOf, prepare, saveWeights } from "../src/request";
 import type { DatePrice, Offer } from "../src/types";
 
 const found = {
@@ -70,6 +70,20 @@ test("flying home from another city only applies to trips that return", () => {
   expect(prepare(jaw, first, [])).toMatchObject({ return_from: "BKK", reference_price: null });
   expect(prepare({ ...jaw, return_date: null }, first, []).return_from).toBeNull();
   expect(describeSearch(jaw)).toBe("BSB to HKG, home from BKK, around Mar 10 to Mar 24");
+});
+
+test("modes replace each other and deals never compare with a page price", () => {
+  const first = initialRequest(found);
+  for (const mode of ["deals", "any", "dates"] as const) expect(modeOf({ ...first, ...MODES[mode][1] })).toBe(mode);
+  const deals = { ...first, ...MODES.deals[1], departure_date: "" };
+  expect(modeOf({ ...deals, ...MODES.any[1] })).toBe("any");
+  expect(prepare(deals, first, [])).toMatchObject({ reference_price: null, deals: "country" });
+  expect(prepare(deals, first, []).departure_date).not.toBe("");
+});
+
+test("the biggest discount comes first, then the lowest price", () => {
+  const offer = (below_usual: number | null, total_cost: number) => ({ below_usual, total_cost }) as Offer;
+  expect([offer(null, 100), offer(20, 900), offer(40, 950), offer(null, 90)].sort(SORTS.deal[1]).map((o) => o.total_cost)).toEqual([950, 900, 90, 100]);
 });
 
 test("one way stays one way", () => {

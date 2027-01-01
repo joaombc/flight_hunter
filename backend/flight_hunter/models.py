@@ -12,6 +12,8 @@ Iata = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pa
 Currency = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")]
 Cabin = Literal["economy", "premium_economy", "business", "first"]
 Freshness = Literal["live", "cached"]
+DealScope = Literal["country", "near", "far"]
+ANYWHERE = "ZZZ"  # not an airport: the destination of a search for deals
 Ticketing = Literal["single", "separate", "unknown"]
 
 
@@ -74,6 +76,8 @@ class SearchRequest(Trip):
     any_dates: bool = Field(False, description="Ignore the dates and look for the cheapest ones in the year ahead")
     stay_min: int = Field(7, ge=1, le=60, description="Shortest trip in days, with any_dates")
     stay_max: int = Field(30, ge=1, le=60, description="Longest trip in days, with any_dates")
+    deals: DealScope | None = Field(None, description="Look for fares below the usual price to many destinations")
+    deals_month: int = Field(0, ge=0, le=9, description="0 leaves in the next 30 days, 1 in the 30 after that")
     nearby_airports: bool = True
     separate_tickets: bool = True
     # What "Best value" charges for inconvenience, per traveller, in US dollars
@@ -83,8 +87,17 @@ class SearchRequest(Trip):
     reference_price: float | None = Field(None, gt=0, description="Price seen on Google Flights")
     reference_currency: Currency | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def anywhere(cls, data):
+        return {**data, "destination": ANYWHERE} if isinstance(data, dict) and data.get("deals") else data
+
     @model_validator(mode="after")
     def check(self):
+        if self.destination == ANYWHERE and not self.deals:
+            raise ValueError("Choose a destination")
+        if self.deals:
+            self.any_dates, self.return_from = True, None  # the dates in the form do not count
         if self.origin == self.destination:
             raise ValueError("Origin and destination must differ")
         self.return_to = None  # only the hunt itself tries this
@@ -183,6 +196,8 @@ class Offer(BaseModel):
     ground_note: str | None = None
     warnings: list[str] = Field(default_factory=list)
     also_seen: list[dict] = Field(default_factory=list)
+    usual_low: float | None = None  # the source's own estimate of the normal price range on this route
+    usual_high: float | None = None
     savings: float | None = None
     value_score: float | None = None
 
@@ -227,6 +242,14 @@ class Offer(BaseModel):
     @property
     def stops(self) -> int:
         return sum(leg.stops for leg in self.legs)
+
+    @computed_field
+    @property
+    def below_usual(self) -> int | None:
+        """How many percent cheaper than the low end of the normal range. None if it is not, or not known."""
+        if not self.usual_low or self.price >= self.usual_low:
+            return None
+        return round((1 - self.price / self.usual_low) * 100) or None
 
     @property
     def carriers(self) -> list[str]:

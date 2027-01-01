@@ -42,6 +42,8 @@ export function initialRequest(found: FoundSearch): SearchRequest {
     any_dates: Boolean(found.origin && found.destination && !found.departure_date),
     stay_min: 7,
     stay_max: 30,
+    deals: null,
+    deals_month: 0,
     nearby_airports: true,
     separate_tickets: true,
     ...loadWeights(),
@@ -65,6 +67,14 @@ const TRIP_FIELDS = [
   "adults", "children", "infants_in_seat", "infants_on_lap",
 ] as const;
 
+/** What changes in the form when the user says when, or where, to travel. */
+export const MODES = {
+  dates: ["I have dates", { any_dates: false, deals: null }],
+  any: ["Any dates, find the cheapest", { any_dates: true, deals: null, stay_min: 7, stay_max: 30 }],
+  deals: ["Deals to anywhere", { any_dates: false, deals: "country", stay_min: 7, stay_max: 7 }],
+} as const;
+export const modeOf = (r: SearchRequest): keyof typeof MODES => (r.deals ? "deals" : r.any_dates ? "any" : "dates");
+
 /** The Google Flights price only applies to the trip it was read for. */
 export function prepare(request: SearchRequest, asFound: SearchRequest, airports: Airport[]): SearchRequest {
   const sameTrip = TRIP_FIELDS.every((k) => request[k] === asFound[k]);
@@ -73,7 +83,7 @@ export function prepare(request: SearchRequest, asFound: SearchRequest, airports
     market: airports.find((a) => a.code === request.origin)?.country ?? "US",
     return_from: (request.return_date && request.return_from) || null,
     // Hidden in the form when any date will do, so an emptied field must not block the search.
-    ...(request.any_dates && { departure_date: request.departure_date || inDays(60) }),
-    ...((!sameTrip || request.any_dates) && { reference_price: null, reference_currency: null }),
+    ...((request.any_dates || request.deals) && { departure_date: request.departure_date || inDays(60) }),
+    ...((!sameTrip || request.any_dates || request.deals) && { reference_price: null, reference_currency: null }),
   };
 }
