@@ -3,7 +3,13 @@ import { changeSaved, checkSaved, deleteSaved, getAlerts, getFeatures, getSaved,
 import { ago, day, money } from "../format";
 import type { Alert, SavedSearch, SearchRequest } from "../types";
 
+const SCOPES = { country: "the same country", near: "nearby countries", far: "far away" };
+
 export const describe = (r: SearchRequest) => {
+  if (r.deals) {
+    const leaving = r.deals_month ? `leaving in ${r.deals_month} to ${r.deals_month + 1} months` : "leaving in the next 30 days";
+    return `Deals from ${r.origin}, ${SCOPES[r.deals]}, ${leaving}, ${r.return_date ? `${r.stay_min} days` : "one way"}`;
+  }
   const length = r.stay_min === r.stay_max ? `${r.stay_min} days` : `${r.stay_min} to ${r.stay_max} days`;
   const when = r.any_dates
     ? `any dates, ${r.return_date ? length : "one way"}`
@@ -48,13 +54,13 @@ export function SavedSearches({ current, onOpen }: Props) {
     setBusy(id);
     return checkSaved(id);
   };
-  const complete = /^[A-Z]{3}$/.test(current.origin) && /^[A-Z]{3}$/.test(current.destination) && !current.deals;
+  const complete = /^[A-Z]{3}$/.test(current.origin) && (current.deals !== null || /^[A-Z]{3}$/.test(current.destination));
 
   return (
     <details className="card p-4" open={saved.length > 0}>
       <summary className="cursor-pointer text-sm font-semibold">Saved searches and price alerts{saved.length > 0 && ` (${saved.length})`}</summary>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-soft">Alerts are checked while the backend is running: daily with dates, weekly for any dates.</p>
+        <p className="text-sm text-soft">Alerts are checked while the backend is running: daily with dates, weekly for any dates and for deals.</p>
         <button className="btn btn-plain h-9" disabled={!complete} onClick={() => run(() => saveSearch(current))}>Save the search above</button>
       </div>
       <p className="mt-1 text-sm text-soft">
@@ -66,7 +72,7 @@ export function SavedSearches({ current, onOpen }: Props) {
       {error && <p className="mt-2 text-sm text-warn">{error}</p>}
       {alerts.length > 0 && (
         <ul className="mt-3 space-y-1 rounded-lg bg-page px-3 py-2 text-sm" aria-label="Recent alerts">
-          {alerts.slice(0, 5).map((a) => <li key={a.id}>{a.message} <span className="text-soft">{ago(a.created_at)}</span></li>)}
+          {alerts.slice(0, 5).map((a) => <li key={a.id}>{a.message} {a.url && <><a className="text-accent underline" href={a.url} target="_blank" rel="noreferrer">Open offer</a> </>}<span className="text-soft">{ago(a.created_at)}</span></li>)}
         </ul>
       )}
       <ul className="mt-2 divide-y divide-line">
@@ -76,7 +82,7 @@ export function SavedSearches({ current, onOpen }: Props) {
               <p className="font-medium">{describe(s.request)}</p>
               <p className="text-soft">
                 {s.price !== null && s.currency && s.departure_date
-                  ? `${money(s.price, s.currency)}, ${day(s.departure_date)}${s.return_date ? ` to ${day(s.return_date)}` : ""} (${s.confirmed ? "flight found" : "calendar price"})`
+                  ? `${s.place ? `${s.place} for ` : ""}${money(s.price, s.currency)}, ${day(s.departure_date)}${s.return_date ? ` to ${day(s.return_date)}` : ""} (${s.confirmed ? "flight found" : "calendar price"})`
                   : "No price yet"}
                 {s.checked_at && `, checked ${ago(s.checked_at)}`}
               </p>
@@ -94,13 +100,13 @@ export function SavedSearches({ current, onOpen }: Props) {
                   }} />
                 Alert me
               </label>
-              <input className="field h-9 w-36" type="number" min={1} step="any" placeholder={`Target, ${s.request.currency}`} aria-label={`Target price in ${s.request.currency}`}
+              {!s.request.deals && <input className="field h-9 w-36" type="number" min={1} step="any" placeholder={`Target, ${s.request.currency}`} aria-label={`Target price in ${s.request.currency}`}
                 key={s.target_price} defaultValue={s.target_price ?? ""}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                 onBlur={(e) => {
                   const target = e.target.valueAsNumber > 0 ? e.target.valueAsNumber : null;
                   if (target !== s.target_price) void run(() => changeSaved(s.id, target, s.watch));
-                }} />
+                }} />}
               <button className="btn btn-plain h-9 px-3" disabled={busy !== null} onClick={() => run(() => check(s.id))}>{busy === s.id ? "Checking…" : "Check now"}</button>
               <button className="btn btn-plain h-9 px-3" onClick={() => onOpen(s.request)}>Open</button>
               <button className="btn btn-plain h-9 px-3" aria-label={`Delete ${describe(s.request)}`} onClick={() => run(() => deleteSaved(s.id))}>Delete</button>

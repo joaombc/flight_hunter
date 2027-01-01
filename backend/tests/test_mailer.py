@@ -64,12 +64,12 @@ async def test_password_is_only_sent_encrypted(settings, server):
 async def test_alerts_are_sent_once_in_one_email(settings, storage, server, saved):
     tracker = Tracker(storage, [], None, settings.model_copy(update=MAIL))
     storage.add_alert(saved, "drop", "first", 1)
-    storage.add_alert(saved, "target", "second", 1)
+    storage.add_alert(saved, "deal", "second", 1, "https://offer.test")
     await tracker.email_alerts()
     await tracker.email_alerts()
     [message] = [m for m in server.log if not isinstance(m, str)]
     assert message["Subject"] == "2 flight price alerts"
-    assert "first" in message.get_content() and "second" in message.get_content()
+    assert "first" in message.get_content() and "second\nhttps://offer.test" in message.get_content()
 
 
 async def test_failed_email_is_tried_again_without_leaking(settings, storage, server, saved, caplog):
@@ -94,6 +94,7 @@ def test_databases_from_before_email_are_upgraded(tmp_path, saved):
     path = str(tmp_path / "old.db")
     old = Storage(path)
     old._db.execute("ALTER TABLE alerts DROP COLUMN emailed")
+    old._db.execute("ALTER TABLE alerts DROP COLUMN url")
     old.close()
     upgraded = Storage(path)
     upgraded.add_alert(1, "drop", "x", 1)

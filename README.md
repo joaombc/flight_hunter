@@ -62,6 +62,9 @@ Under **Saved searches and price alerts**, save the search in the form, set a ta
 **Alert me**. Checks only happen while the backend is running. After updating the extension, press reload on
 `chrome://extensions`: notifications need the new version.
 
+**Deals:** choose **Deals to anywhere**, save the search and tick **Alert me**. Every week you get up to three new fares at
+least 10% below their usual price, each with a link. A check uses about 30 requests.
+
 **By email too:** run `uv run python -m flight_hunter.setkey NAME` in `backend` for `SMTP_HOST`, `SMTP_USER`,
 `SMTP_PASSWORD` and `EMAIL_TO`, restart the backend and press **Send a test email**. For Gmail the host is
 `smtp.gmail.com`, and the password is an [app password](https://myaccount.google.com/apppasswords), not your normal one.

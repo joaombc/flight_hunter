@@ -306,6 +306,7 @@ class SavedSearch(SavedInput):
     departure_date: date | None = None
     return_date: date | None = None
     confirmed: bool = False
+    place: str | None = None  # city of the best deal, for searches without a destination
     checked_at: datetime | None = None
     problem: str | None = None
 
@@ -313,10 +314,11 @@ class SavedSearch(SavedInput):
 class Alert(BaseModel):
     id: int
     saved_id: int
-    kind: Literal["target", "drop", "date"]
+    kind: Literal["target", "drop", "date", "deal"]
     message: str
     price: float
     created_at: datetime
+    url: str | None = None
 
 
 class Highlights(BaseModel):

@@ -166,8 +166,6 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
 
     @app.post("/api/saved", status_code=201)
     async def save(new: SavedInput) -> SavedSearch:
-        if new.request.deals:
-            raise HTTPException(422, "A search for deals cannot be saved. Pick one of its destinations first.")
         # The price seen on Google Flights belongs to that moment, not to later checks.
         new.request.reference_price = new.request.reference_currency = None
         return app.state.storage.add_saved(new)

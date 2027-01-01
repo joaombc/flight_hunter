@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flight Hunter",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Finds cheaper dates, airports and ticket combinations for the trip you are viewing on Google Flights.",
   "minimum_chrome_version": "116",
   "action": {
