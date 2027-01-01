@@ -29,6 +29,7 @@ export const ago = (iso: string) => {
 
 export const SORTS = {
   price: ["Cheapest", (a: Offer, b: Offer) => a.total_cost - b.total_cost],
+  deal: ["Biggest discount", (a: Offer, b: Offer) => (b.below_usual ?? 0) - (a.below_usual ?? 0) || a.total_cost - b.total_cost],
   value: ["Best value", (a: Offer, b: Offer) => a.value_score - b.value_score],
   duration: ["Shortest", (a: Offer, b: Offer) => a.duration_minutes - b.duration_minutes],
   stops: ["Fewest stops", (a: Offer, b: Offer) => a.stops - b.stops || a.total_cost - b.total_cost],

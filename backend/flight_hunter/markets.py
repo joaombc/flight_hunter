@@ -45,6 +45,7 @@ async def compare(
         if not same:
             return MarketPrice(market=market), None
         rate = await fx.rate(same.currency, request.currency)
+        same.usual_low = same.usual_high = None
         same.price, same.currency = round(same.price * rate, 2), request.currency
         for ticket in same.tickets:
             ticket.price = same.price

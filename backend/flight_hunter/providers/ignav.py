@@ -81,6 +81,7 @@ class Ignav(Provider):
         else:
             legs = [_leg(item[name]) for name in ("outbound", "inbound")[: len(trip.routes)]]
         bags = item.get("bags") or {}
+        usual = item.get("price_context") or {}
         return Offer(
             legs=legs,
             price=price["amount"],
@@ -88,6 +89,8 @@ class Ignav(Provider):
             original_price=price["amount"],
             original_currency=price["currency"],
             travellers=trip.travellers,
+            usual_low=usual.get("typical_low"),
+            usual_high=usual.get("typical_high"),
             source=self.name,
             checked_at=_observed(got),
             freshness="cached" if got.from_cache else "live",

@@ -84,7 +84,7 @@ function Links({ links, problems }: { links: BookingLink[]; problems: string[] }
   );
 }
 
-export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: string; tags: string[] }) {
+export function OfferCard({ offer, searchId, tags, place }: { offer: Offer; searchId: string; tags: string[]; place?: string }) {
   const [open, setOpen] = useState(false);
   const [booking, setBooking] = useState<{ links: BookingLink[]; problems: string[] } | "loading" | string | null>(null);
   const [ticket, ticketNote] = TICKETS[offer.ticketing];
@@ -102,6 +102,7 @@ export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: s
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="min-w-0 flex-1 space-y-3">
           {tags.length > 0 && <p className="text-xs font-semibold text-accent">{tags.join(" · ")}</p>}
+          {place && <h3 className="font-semibold">{place}</h3>}
           {offer.legs.map((leg, i) => <LegRow key={i} leg={leg} />)}
         </div>
         <div className="flex items-end justify-between gap-3 border-line lg:w-52 lg:flex-col lg:border-l lg:pl-4 lg:text-right">
@@ -112,6 +113,9 @@ export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: s
               {offer.travellers > 1 && `, ${money(offer.price_per_traveller, offer.currency)} each`}
             </p>
             {offer.ground_cost > 0 && <p className="text-xs text-soft">+ about {money(offer.ground_cost, offer.currency)} ground transport (estimate)</p>}
+            {offer.below_usual !== null && offer.usual_low !== null && (
+              <p className="text-sm font-medium text-good">{offer.below_usual}% below the usual low of {money(offer.usual_low, offer.currency)}</p>
+            )}
             {offer.savings !== null && Math.abs(offer.savings) >= 1 && (
               <p className={`text-sm font-medium ${offer.savings > 0 ? "text-good" : "text-soft"}`}>
                 {money(Math.abs(offer.savings), offer.currency)} {offer.savings > 0 ? "less" : "more"} than your original search
@@ -154,6 +158,9 @@ export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: s
           ))}
           <div className="space-y-1 text-soft md:col-span-2">
             <p>{ticketNote}</p>
+            {offer.usual_low !== null && offer.usual_high !== null && (
+              <p>Usual price on this route: {money(offer.usual_low, offer.currency)} to {money(offer.usual_high, offer.currency)}, estimated by {offer.source} for any travel date.</p>
+            )}
             {offer.tickets.length > 1 && <p>Tickets: {offer.tickets.map((t) => `${t.route} ${money(t.price, offer.currency)} (${t.source})`).join(" + ")}</p>}
             {offer.converted && offer.original_currency !== "mixed" && (
               <p>Converted from {money(offer.original_price, offer.original_currency)} at the ECB daily rate. Your card will use its own rate and may add fees.</p>

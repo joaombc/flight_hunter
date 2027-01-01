@@ -12,6 +12,7 @@ from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 
 GROUND_RADIUS_KM = 220
+NEAR_KM = 7000
 MAX_DETOUR = 1.35  # a hub may make the trip at most 35% longer than flying direct
 
 
@@ -60,6 +61,23 @@ def nearby(code: str, limit: int = 3) -> list[Airport]:
         return []
     others = [a for a in airports().values() if a.code != code and distance_km(home, a) <= GROUND_RADIUS_KM]
     return sorted(others, key=lambda a: distance_km(home, a))[:limit]
+
+
+def deal_destinations(origin: str, scope: str, limit: int = 27) -> list[Airport]:
+    """Where to look for deals: one airport per city, or per country when far away, big airports first."""
+    home = airports().get(origin)
+    if not home:
+        return []
+
+    def fits(a: Airport) -> bool:
+        if a.country == home.country:
+            return scope == "country" and a.metro != home.metro
+        return scope == ("near" if distance_km(home, a) <= NEAR_KM else "far")
+
+    picked: dict[str, Airport] = {}
+    for a in sorted(filter(fits, airports().values()), key=lambda a: (not a.hub, distance_km(home, a))):
+        picked.setdefault(a.country if scope == "far" else a.metro, a)
+    return list(picked.values())[:limit]
 
 
 def ground_cost_usd(a: Airport, b: Airport) -> float:

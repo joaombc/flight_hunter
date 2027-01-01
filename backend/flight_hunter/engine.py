@@ -7,13 +7,24 @@ import logging
 from collections.abc import Awaitable
 from datetime import date, datetime, timedelta, timezone
 
-from .airports import Airport, airports, distance_km, ground_cost_usd, hub_pairs, nearby, pick_hubs, possible_hubs
+from .airports import (
+    Airport,
+    airports,
+    deal_destinations,
+    distance_km,
+    ground_cost_usd,
+    hub_pairs,
+    nearby,
+    pick_hubs,
+    possible_hubs,
+)
 from .config import Settings
 from .dates import (
     allowed,
     best_dates,
     cheapest_anytime,
     departure_window,
+    likely_deals,
     pair_one_ways,
     sample_stays,
     stay_lengths,
@@ -34,6 +45,7 @@ WORTH_IT = 0.95  # an alternative must look at least 5% cheaper before we spend 
 MIXED_LIMIT = 1.15  # a nearby airport may be this much dearer and still be tried for one direction only
 SHORT_HOP_KM = 3500
 MAX_OFFERS = 80
+DEALS_CHECKED = 8  # destinations whose cheapest date gets a real search
 CHEAP_WINDOWS = 4  # how many of the cheapest departure windows get other trip lengths
 
 
@@ -76,6 +88,10 @@ class Hunt:
         if not self.providers:
             raise ProviderError("No flight source is configured. Add an API key to backend/.env")
         self.usd_rate = await self.fx.rate("USD", self.req.currency)
+        if self.req.deals:
+            await self._deals()
+            self._finish()
+            return
         if self.req.any_dates:
             await self._anytime()
             self._finish()
@@ -178,6 +194,9 @@ class Hunt:
         if offer.currency != self.req.currency:
             rate = await self.fx.rate(offer.currency, self.req.currency)
             offer.price = round(offer.price * rate, 2)
+            offer.usual_low, offer.usual_high = (
+                round(usual * rate, 2) if usual else None for usual in (offer.usual_low, offer.usual_high)
+            )
             for ticket in offer.tickets:
                 ticket.price = round(ticket.price * rate, 2)
             offer.currency = self.req.currency
@@ -232,6 +251,37 @@ class Hunt:
             await self._together(*(scan(s) for s in rest))
         elif rest or not self.report.notices:
             self.report.notices.append("No source had prices for other dates.")
+
+    async def _deals(self) -> None:
+        """Airlines do not publish their unsold seats, but a sale shows in the fare: compare it with the usual one."""
+        r = self.req
+        places = deal_destinations(r.origin, r.deals)
+        if not places:
+            raise ProviderError(
+                "Deals need a larger departure airport, or another distance. This one is not in our list."
+            )
+        start = self.today + timedelta(days=1 + 31 * r.deals_month)
+        end = start + timedelta(days=30)
+        back = start + timedelta(days=sample_stays(r.stay_min, r.stay_max)[0]) if r.return_date else None
+        found: dict[str, tuple[float, list[DatePrice]]] = {}
+
+        async def scan(place: Airport) -> None:
+            prices = await self._calendar(r.on(start, back, destination=place.code), start, end)
+            found[place.code] = (distance_km(airports()[r.origin], place), prices)
+
+        self._stage(f"Checking {len(places)} destinations")
+        await self._together(*(scan(p) for p in places))
+
+        async def check(code: str, price: DatePrice) -> None:
+            offers = await self._search_one(r.on(price.departure_date, price.return_date, destination=code))
+            if offers:
+                self._add([min(offers, key=lambda o: (o.price, o.duration_minutes))])
+                self._publish()
+
+        self._stage("Comparing the cheapest ones with the usual price")
+        await self._together(*(check(code, price) for code, price in likely_deals(found, DEALS_CHECKED)))
+        if self.offers and not any(o.below_usual for o in self.offers):
+            self.report.notices.append("Nothing is below its usual price right now. These are the cheapest found.")
 
     def _calendar_span(self) -> int:
         return next((p.calendar_span for p in self.providers if p.has_calendar), 31)
@@ -554,7 +604,9 @@ class Hunt:
         for offer in offers:
             ends = [(leg.segments[0].origin, leg.segments[-1].destination) for leg in offer.legs]
             offer.ground_cost, offer.ground_note = self._ground(*ends)
-            offer.warnings = warnings_for(offer, self.req.origin, self.req.destination)
+            offer.warnings = warnings_for(
+                offer, self.req.origin, ends[0][1] if self.req.deals else self.req.destination
+            )
             if self.req.return_from and len(ends) == 2:
                 offer.warnings.insert(
                     0, f"Lands at {ends[0][1]} and flies home from {ends[1][0]}. Travel between them is not included."
