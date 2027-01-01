@@ -18,6 +18,7 @@ class Ignav(Provider):
     env_var = "IGNAV_API_KEY"
     has_offers = True
     has_calendar = True
+    has_open_jaw = True
 
     async def _post(self, path: str, body: dict, budget: Budget, ttl: float | None = None) -> Fetched:
         return await self.fetcher.json(
@@ -55,6 +56,13 @@ class Ignav(Provider):
         if trip.return_date:
             path = "/fares/round-trip"
             body["return_date"] = trip.return_date.isoformat()
+        if trip.open_jaw:
+            path = "/fares/search"
+            for field in ("origin", "destination", "departure_date", "return_date"):
+                del body[field]
+            body["legs"] = [
+                {"origin": o, "destination": d, "departure_date": day.isoformat()} for o, d, day in trip.routes
+            ]
         got = await self._post(path, body, budget)
         offers = []
         for item in got.data.get("itineraries", []):
@@ -68,9 +76,10 @@ class Ignav(Provider):
 
     def _offer(self, item: dict, trip: Trip, got: Fetched) -> Offer:
         price = item["price"]
-        legs = [_leg(item["outbound"])]
-        if trip.return_date:
-            legs.append(_leg(item["inbound"]))
+        if trip.open_jaw:
+            legs = [_leg(raw) for raw in item["legs"]]
+        else:
+            legs = [_leg(item[name]) for name in ("outbound", "inbound")[: len(trip.routes)]]
         bags = item.get("bags") or {}
         return Offer(
             legs=legs,
@@ -89,7 +98,7 @@ class Ignav(Provider):
             tickets=[
                 Ticket(
                     source=self.name,
-                    route=f"{trip.origin}-{trip.destination}",
+                    route=trip.route_name,
                     price=price["amount"],
                     booking_ref={"ignav_id": item["ignav_id"]},
                 )
@@ -123,8 +132,7 @@ class Ignav(Provider):
         got = await self._post("/fares/booking-links", {"ignav_id": ref["ignav_id"]}, budget, ttl=300)
         links = []
         for option in got.data.get("booking_options", []):
-            legs = option.get("legs") or []
-            covers = "whole trip" if len(legs) != 1 or not _has_inbound(got.data) else f"{legs[0]} only"
+            covers = _covers(option, got.data.get("itinerary") or {})
             for link in option.get("links", []):
                 if not (url := safe_url(link.get("url"))):
                     continue
@@ -145,8 +153,11 @@ class Ignav(Provider):
         return links
 
 
-def _has_inbound(data: dict) -> bool:
-    return bool((data.get("itinerary") or {}).get("inbound"))
+def _covers(option: dict, itinerary: dict) -> str:
+    """Open-jaw trips number their legs, other trips name them."""
+    names = option.get("legs") or [("outbound", "inbound")[i] for i in option.get("leg_indexes", []) if i < 2]
+    two_way = itinerary.get("inbound") or len(itinerary.get("legs") or []) > 1
+    return f"{names[0]} only" if two_way and len(names) == 1 else "whole trip"
 
 
 def _observed(got: Fetched) -> datetime:

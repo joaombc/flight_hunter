@@ -89,6 +89,9 @@ export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: s
   const [booking, setBooking] = useState<{ links: BookingLink[]; problems: string[] } | "loading" | string | null>(null);
   const [ticket, ticketNote] = TICKETS[offer.ticketing];
 
+  const [out, home] = offer.legs;
+  const homeFrom = home && home.segments[0].origin !== out.segments[out.segments.length - 1].destination ? home.segments[0].origin : null;
+
   const loadLinks = () => {
     setBooking("loading");
     getBooking(searchId, offer.id).then(setBooking, (e: Error) => setBooking(e.message));
@@ -105,7 +108,7 @@ export function OfferCard({ offer, searchId, tags }: { offer: Offer; searchId: s
           <div className="lg:w-full">
             <p className="text-2xl font-semibold tabular-nums">{money(offer.price, offer.currency)}</p>
             <p className="text-xs text-soft">
-              {offer.legs.length === 2 ? "round trip" : "one way"}
+              {offer.legs.length === 2 ? (homeFrom ? `home from ${homeFrom}` : "round trip") : "one way"}
               {offer.travellers > 1 && `, ${money(offer.price_per_traveller, offer.currency)} each`}
             </p>
             {offer.ground_cost > 0 && <p className="text-xs text-soft">+ about {money(offer.ground_cost, offer.currency)} ground transport (estimate)</p>}

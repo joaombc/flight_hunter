@@ -25,6 +25,7 @@ export function initialRequest(found: FoundSearch): SearchRequest {
     destination: found.destination ?? "",
     departure_date: found.departure_date ?? inDays(60),
     return_date: found.return_date !== undefined ? found.return_date : inDays(74),
+    return_from: null,
     adults: found.adults ?? 1,
     children: found.children ?? 0,
     infants_in_seat: found.infants_in_seat ?? 0,
@@ -60,7 +61,7 @@ export function foundInHash(hash: string): FoundSearch & { saved?: number } {
 }
 
 const TRIP_FIELDS = [
-  "origin", "destination", "departure_date", "return_date", "cabin", "max_stops",
+  "origin", "destination", "departure_date", "return_date", "return_from", "cabin", "max_stops",
   "adults", "children", "infants_in_seat", "infants_on_lap",
 ] as const;
 
@@ -70,6 +71,7 @@ export function prepare(request: SearchRequest, asFound: SearchRequest, airports
   return {
     ...request,
     market: airports.find((a) => a.code === request.origin)?.country ?? "US",
+    return_from: (request.return_date && request.return_from) || null,
     // Hidden in the form when any date will do, so an emptied field must not block the search.
     ...(request.any_dates && { departure_date: request.departure_date || inDays(60) }),
     ...((!sameTrip || request.any_dates) && { reference_price: null, reference_currency: null }),

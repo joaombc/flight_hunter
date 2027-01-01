@@ -2,6 +2,7 @@ from datetime import date
 
 from conftest import TODAY, FakeIgnav
 
+from flight_hunter.airports import airports, ground_cost_usd
 from flight_hunter.engine import Hunt
 from flight_hunter.fx import Fx
 from flight_hunter.models import SearchReport, SearchRequest
@@ -149,3 +150,55 @@ async def test_any_dates_one_way(make_fetcher, storage, settings):
     report = await hunt(make_fetcher, storage, settings, fake, any_dates=True, return_date=None)
     assert report.offers[0].price == 90 and len(report.offers[0].legs) == 1
     assert fake.count("cheapest-dates") == 11
+
+
+async def test_flying_home_from_another_city(make_fetcher, storage, settings):
+    def price(o, d, dep, ret):
+        assert ret is None, "only one-way fares can be added up"
+        cheap = {("BSB", "HKG"): date(2027, 3, 8), ("BKK", "BSB"): date(2027, 3, 23)}[(o, d)]
+        return 400 if dep == cheap else 600
+
+    fake = FakeIgnav(price)
+    fake.open_jaw = lambda legs: 700 if legs[0][2] == "2027-03-08" else 1100
+    report = await hunt(make_fetcher, storage, settings, fake, return_from="BKK", nearby_airports=True)
+    best = report.offers[0]
+    assert report.status == "done" and best.price == 700 and best.ticketing == "unknown"
+    assert [s.origin for leg in best.legs for s in leg.segments] == ["BSB", "BKK"]
+    assert best.tickets[0].route == "BSB-HKG, BKK-BSB" and best.ground_cost == 0
+    assert "Lands at HKG and flies home from BKK" in best.warnings[0]
+    apart = next(o for o in report.offers if o.ticketing == "separate")
+    assert apart.price == 1000 and len(apart.tickets) == 2 and not apart.legs[0].self_transfer_after
+    assert min(p.price for p in report.dates) == 800 and fake.count("cheapest-dates") == 2
+    assert report.baseline.price == 1100 and len(fake.calls) <= 18
+    assert not storage.past_lows("BSB", "HKG", "economy", 1, "USD"), "must not mix with round-trip history"
+
+
+async def test_flying_home_from_another_city_on_any_dates(make_fetcher, storage, settings):
+    days = {("BSB", "HKG"): date(2027, 9, 5), ("BKK", "BSB"): date(2027, 9, 20)}
+    fake = FakeIgnav(lambda o, d, dep, ret: 200 if dep == days[(o, d)] else 600)
+    report = await hunt(make_fetcher, storage, settings, fake, any_dates=True, return_from="BKK")
+    assert report.offers[0].price == 400 and report.offers[0].ticketing == "separate"
+    assert len(fake.calls) <= 40 and not any("limit" in n for n in report.notices)
+
+
+async def test_nearby_airport_in_one_direction(make_fetcher, storage, settings):
+    fake = FakeIgnav(lambda o, d, dep, ret: {"HKG": 1000, "SZX": 1050}.get(d, 3000))
+    fake.open_jaw = lambda legs: 700 if legs[1][0] == "SZX" else None
+    report = await hunt(make_fetcher, storage, settings, fake, nearby_airports=True)
+    best = report.offers[0]
+    assert best.price == 700 and best.legs[1].segments[0].origin == "SZX"
+    table = airports()
+    assert best.ground_cost == ground_cost_usd(table["HKG"], table["SZX"]), "only needed in one direction"
+
+
+async def test_three_tickets(make_fetcher, storage, settings):
+    fares = {("BSB", "GRU"): 100, ("GRU", "BKK"): 500, ("BKK", "HKG"): 100}
+    fake = FakeIgnav(lambda o, d, dep, ret: fares.get((o, d), 3000))
+    # Every flight takes ten hours on the clock. Out: 08-18, 23-09 next day, 15-01. Back: 01-11, 16-02, 08-18.
+    fake.departure_hour = {("GRU", "BKK"): 23, ("BKK", "HKG"): 15, ("HKG", "BKK"): 1, ("BKK", "GRU"): 16}
+    report = await hunt(make_fetcher, storage, settings, fake, separate_tickets=True)
+    best = report.offers[0]
+    assert best.price == 700 and [t.route for t in best.tickets] == ["BSB-GRU", "GRU-BKK", "BKK-HKG"]
+    assert best.legs[0].self_transfer_after == [0, 1] and best.legs[1].self_transfer_after == [0, 1]
+    assert "GRU, BKK" in best.warnings[0]
+    assert all(40 * 60 > stop.minutes >= 240 for leg in best.legs for stop in leg.layovers)

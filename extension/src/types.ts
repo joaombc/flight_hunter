@@ -8,6 +8,7 @@ export interface SearchRequest {
   destination: string;
   departure_date: string;
   return_date: string | null;
+  return_from: string | null;
   adults: number;
   children: number;
   infants_in_seat: number;
@@ -130,6 +131,11 @@ export interface Alert {
   saved_id: number;
   message: string;
   created_at: string;
+}
+
+export interface Features {
+  email: boolean;
+  planner: boolean;
 }
 
 export interface PricePoint {

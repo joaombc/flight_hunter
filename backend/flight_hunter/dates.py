@@ -34,6 +34,24 @@ def allowed(req: SearchRequest, departure: date, return_date: date | None) -> bo
     return req.return_date - before <= return_date <= req.return_date + after
 
 
+def pair_one_ways(there: list[DatePrice], back: list[DatePrice], fits) -> list[DatePrice]:
+    """Date pairs priced as two one-way fares, for trips that no calendar covers."""
+    return [
+        DatePrice(
+            departure_date=a.departure_date,
+            return_date=b.departure_date,
+            price=round(a.price + b.price, 2),
+            currency=a.currency,
+            source=a.source,
+            freshness="live" if a.freshness == b.freshness == "live" else "cached",
+            checked_at=min(a.checked_at, b.checked_at),
+        )
+        for a in there
+        for b in back
+        if fits(a.departure_date, b.departure_date)
+    ]
+
+
 Past = dict[tuple[date, date | None], float]  # lowest price ever seen per date pair
 
 

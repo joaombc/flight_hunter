@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
 
+from . import mailer
 from .config import Settings
 from .engine import Hunt
 from .fx import Fx
@@ -29,9 +30,26 @@ class Tracker:
         while True:
             try:
                 await self.check_due()
+                await self.email_alerts()
             except Exception:
                 log.exception("price tracking failed")
             await asyncio.sleep(600)
+
+    async def email_alerts(self) -> None:
+        """Alerts that could not be sent are tried again at the next round, for a day."""
+        if not mailer.configured(self.settings):
+            return
+        alerts = self.storage.alerts_to_email(datetime.now(timezone.utc) - timedelta(days=1))
+        if not alerts:
+            return
+        subject = alerts[0].message if len(alerts) == 1 else f"{len(alerts)} flight price alerts"
+        text = "\n\n".join(a.message for a in alerts) + "\n\nFares change quickly. Open Flight Hunter to check them."
+        try:
+            await mailer.send(self.settings, subject, text)
+        except mailer.MailError as e:
+            log.warning("%s", e)
+            return
+        self.storage.mark_emailed([a.id for a in alerts])
 
     def _due(self, saved: SavedSearch, now: datetime) -> bool:
         # An any-dates check costs about ten times as much, so it runs weekly.

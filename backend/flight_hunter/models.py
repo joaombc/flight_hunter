@@ -22,6 +22,8 @@ class Trip(BaseModel):
     destination: Iata
     departure_date: date
     return_date: date | None = None
+    return_from: Iata | None = None  # open jaw: fly home from another airport than `destination`
+    return_to: Iata | None = None  # and to another airport than `origin`
     adults: int = Field(1, ge=1, le=9)
     children: int = Field(0, ge=0, le=8)
     infants_in_seat: int = Field(0, ge=0, le=8)
@@ -38,6 +40,23 @@ class Trip(BaseModel):
     @property
     def stay_days(self) -> int | None:
         return (self.return_date - self.departure_date).days if self.return_date else None
+
+    @property
+    def open_jaw(self) -> bool:
+        return self.return_date is not None and bool(self.return_from or self.return_to)
+
+    @property
+    def routes(self) -> list[tuple[str, str, date]]:
+        """Origin, destination and day of each leg."""
+        legs = [(self.origin, self.destination, self.departure_date)]
+        if self.return_date:
+            legs.append((self.return_from or self.destination, self.return_to or self.origin, self.return_date))
+        return legs
+
+    @property
+    def route_name(self) -> str:
+        """What one purchase covers, for people."""
+        return ", ".join(f"{o}-{d}" for o, d, _ in (self.routes if self.open_jaw else self.routes[:1]))
 
     def on(self, departure: date, return_date: date | None, **changes) -> Trip:
         fields = {name: getattr(self, name) for name in Trip.model_fields}
@@ -68,6 +87,11 @@ class SearchRequest(Trip):
     def check(self):
         if self.origin == self.destination:
             raise ValueError("Origin and destination must differ")
+        self.return_to = None  # only the hunt itself tries this
+        if self.return_from == self.destination or not self.return_date:
+            self.return_from = None
+        if self.return_from == self.origin:
+            raise ValueError("The airport you fly home from must differ from the origin")
         if self.any_dates and self.stay_min > self.stay_max:
             raise ValueError("The shortest trip is longer than the longest one")
         if not self.any_dates and self.return_date and self.return_date < self.departure_date:

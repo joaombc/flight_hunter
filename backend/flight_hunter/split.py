@@ -39,6 +39,10 @@ def join(outer: Offer, inner: Offer, min_minutes: int, max_minutes: int) -> Offe
         if not back:
             return None
         legs.append(back)
+    return _bought_apart(outer, inner, legs)
+
+
+def _bought_apart(outer: Offer, inner: Offer, legs: list[Leg]) -> Offer:
     price = round(outer.price + inner.price, 2)
     expiries = [o.expires_at for o in (outer, inner) if o.expires_at]
     return Offer(
@@ -64,14 +68,25 @@ def join(outer: Offer, inner: Offer, min_minutes: int, max_minutes: int) -> Offe
     )
 
 
-def best_join(outers: list[Offer], inners: list[Offer], min_minutes: int, max_minutes: int) -> Offer | None:
+def joins(outers: list[Offer], inners: list[Offer], min_minutes: int, max_minutes: int) -> list[Offer]:
+    """Every pair that connects, cheapest first. Join the result again for a third ticket."""
     joined = [
         offer
         for o in sorted(outers, key=lambda x: x.price)[:12]
         for i in sorted(inners, key=lambda x: x.price)[:12]
         if (offer := join(o, i, min_minutes, max_minutes))
     ]
-    return min(joined, key=lambda o: (o.price, o.duration_minutes), default=None)
+    return sorted(joined, key=lambda o: (o.price, o.duration_minutes))
+
+
+def one_ways(there: list[Offer], back: list[Offer]) -> list[Offer]:
+    """Round trips made of two one-way tickets, from the three cheapest of each."""
+    return [
+        _bought_apart(a, b, [a.legs[0], b.legs[0]])
+        for a in sorted(there, key=lambda o: o.price)[:3]
+        for b in sorted(back, key=lambda o: o.price)[:3]
+        if b.legs[0].segments[0].departs_at > a.legs[0].segments[-1].arrives_at
+    ]
 
 
 def _lowest(a: int | None, b: int | None) -> int | None:
@@ -90,6 +105,8 @@ def warnings_for(offer: Offer, origin: str, destination: str) -> list[str]:
             f"Collect your bags and check in again at {places}. Each ticket has its own baggage rules.",
             f"You may need to pass immigration at {places}: check visa rules for your passport.",
         ]
+    elif offer.ticketing == "separate":
+        notes.append("Two one-way tickets: if you change or cancel one, the other stays as it is.")
     stops = {stop.airport for leg in offer.legs for stop in leg.layovers}
     ends = {table[c].country for c in (origin, destination) if c in table}
     for country, name in NO_AIRSIDE_TRANSIT.items():

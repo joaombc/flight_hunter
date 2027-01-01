@@ -15,6 +15,7 @@ class Provider:
     env_var: str
     has_offers = False
     has_calendar = False
+    has_open_jaw = False  # can price one ticket that returns from, or to, another airport
     calendar_span = 31  # departure days one calendar request covers
 
     def __init__(self, fetcher: Fetcher):
@@ -28,6 +29,9 @@ class Provider:
     @property
     def configured(self) -> bool:
         return bool(self.key)
+
+    def sells(self, trip: Trip) -> bool:
+        return self.has_offers and (self.has_open_jaw or not trip.open_jaw)
 
     async def search(self, trip: Trip, budget: Budget) -> list[Offer]:
         """Complete itineraries, priced in the source's currency."""

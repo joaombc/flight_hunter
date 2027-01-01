@@ -68,26 +68,49 @@ def ground_cost_usd(a: Airport, b: Airport) -> float:
     return round(8 + 0.18 * distance_km(a, b) + border, 2)
 
 
+def hub_pairs(origin: str, destination: str, near_start: list[Airport], near_end: list[Airport]):
+    """Two hubs, one by each end, with a long flight between them. For trips of three tickets."""
+    table = airports()
+    o, d = table[origin], table[destination]
+    return [
+        (a, b)
+        for a in near_start
+        for b in near_end
+        if distance_km(a, b) > 3500
+        and distance_km(o, a) + distance_km(a, b) + distance_km(b, d) <= MAX_DETOUR * distance_km(o, d)
+    ]
+
+
+def possible_hubs(origin: str, destination: str) -> list[Airport]:
+    """Every hub that is not too far out of the way, smallest detour first. None for short trips."""
+    table = airports()
+    o, d = table.get(origin), table.get(destination)
+    if not o or not d or (direct := distance_km(o, d)) < 1500:
+        return []
+
+    def length(hub: Airport) -> float:
+        return distance_km(o, hub) + distance_km(hub, d)
+
+    hubs = [
+        hub
+        for hub in table.values()
+        if hub.hub
+        and hub.metro not in (o.metro, d.metro)
+        and min(distance_km(o, hub), distance_km(hub, d)) >= 300
+        and length(hub) <= MAX_DETOUR * direct
+    ]
+    return sorted(hubs, key=length)
+
+
 def pick_hubs(origin: str, destination: str, seen: list[str], limit: int = 4) -> list[Airport]:
     """Hubs worth splitting the trip at.
 
-    Airports that real results already connect through come first. The rest are taken in turn from near the
-    origin, near the destination and the middle, so that all kinds of split get a chance.
+    Airports in `seen` come first: the AI planner's, then those that real results connect through. The rest are
+    taken in turn from near the origin, near the destination and the middle, so that all kinds of split get a chance.
     """
-    table = airports()
-    o, d = table.get(origin), table.get(destination)
-    if not o or not d:
-        return []
-    direct = distance_km(o, d)
-    if direct < 1500:
-        return []
     zones: dict[str, list[tuple[float, Airport]]] = {"start": [], "end": [], "middle": []}
-    for hub in table.values():
-        first, second = distance_km(o, hub), distance_km(hub, d)
-        if not hub.hub or hub.metro in (o.metro, d.metro) or min(first, second) < 300:
-            continue
-        if first + second > MAX_DETOUR * direct:
-            continue
+    for hub in possible_hubs(origin, destination):
+        first, second = (distance_km(airports()[end], hub) for end in (origin, destination))
         share = first / (first + second)
         zone = "start" if share < 0.3 else "end" if share > 0.7 else "middle"
         zones[zone].append((first + second, hub))
